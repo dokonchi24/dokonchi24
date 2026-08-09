@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: pos-saas-backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/pos_saas}
+    username: ${DATABASE_USERNAME:pos_saas}
+    password: ${DATABASE_PASSWORD:pos_saas}
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: always
+
+app:
+  debt-reminders:
+    sms-enabled: ${DEBT_SMS_REMINDERS_ENABLED:false}
+    message-template: "${DEBT_SMS_TEMPLATE:Do'konchi24: %STORE% do'konida qarzingiz %AMOUNT% so'm. To'lov muddati: %DUE_DATE%. To'langan bo'lsa, xabarni e'tiborsiz qoldiring.}"
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
+  eskiz:
+    enabled: ${ESKIZ_ENABLED:false}
+    email: ${ESKIZ_EMAIL:}
+    password: ${ESKIZ_PASSWORD:}
+    from: ${ESKIZ_FROM:4546}
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_MODEL:gpt-5.6-luna}
+    assistant-model: ${OPENAI_ASSISTANT_MODEL:gpt-5.4-nano}
+    analysis-model: ${OPENAI_ANALYSIS_MODEL:${OPENAI_MODEL:gpt-5.6-luna}}
+    daily-request-limit: ${OPENAI_DAILY_REQUEST_LIMIT:20}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

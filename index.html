@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>POS Shell</title>
+  <style>
+    :root {
+      --bg: #0b1117;
+      --panel: #131c24;
+      --panel-soft: #1a2631;
+      --line: #253443;
+      --text: #ecf3f8;
+      --muted: #8ea1b3;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --danger: #ef4444;
+      --shadow: 0 24px 56px rgba(0, 0, 0, 0.34);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(56, 189, 248, 0.12), transparent 24%),
+        radial-gradient(circle at bottom right, rgba(59, 130, 246, 0.1), transparent 22%),
+        var(--bg);
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      background: rgba(19, 28, 36, 0.98);
+      border-right: 1px solid var(--line);
+      padding: 24px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .brand {
+      padding: 10px 12px 18px;
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 24px;
+      letter-spacing: 0.06em;
+    }
+
+    .brand p {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .role-badge {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .nav {
+      display: grid;
+      gap: 10px;
+    }
+
+    .nav button {
+      width: 100%;
+      border: 0;
+      border-radius: 16px;
+      padding: 14px 16px;
+      text-align: left;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .nav button:hover,
+    .nav button.active {
+      background: rgba(255,255,255,0.05);
+      transform: translateX(2px);
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      display: grid;
+      gap: 10px;
+    }
+
+    .ghost-btn {
+      border: 1px solid var(--line);
+      background: transparent;
+      color: var(--muted);
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    .ghost-btn:hover {
+      color: var(--text);
+      border-color: #37506a;
+    }
+
+    .content {
+      padding: 18px;
+    }
+
+    #progressBar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      width: 0%;
+      background: #4ecca3;
+      transition: width 0.3s ease;
+      z-index: 9999;
+    }
+
+    .content-host {
+      width: 100%;
+      min-height: calc(100vh - 36px);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: rgba(19, 28, 36, 0.92);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .login-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(4, 8, 11, 0.82);
+      backdrop-filter: blur(8px);
+      z-index: 20;
+    }
+
+    .login-card {
+      width: min(440px, calc(100vw - 32px));
+      background: rgba(19, 28, 36, 0.98);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      padding: 28px;
+    }
+
+    .login-card h2 {
+      margin: 0 0 10px;
+      font-size: 28px;
+    }
+
+    .login-card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .password-input {
+      width: 100%;
+      border: 1px solid #385067;
+      background: #0d141a;
+      color: var(--text);
+      border-radius: 16px;
+      padding: 16px 18px;
+      font-size: 20px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+
+    .password-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.14);
+    }
+
+    .submit-btn {
+      width: 100%;
+      border: 0;
+      border-radius: 16px;
+      padding: 16px 18px;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: white;
+    }
+
+    .error {
+      margin-top: 12px;
+      color: #fca5a5;
+      min-height: 20px;
+      font-size: 14px;
+    }
+
+    @media (max-width: 900px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }
+      .content-host { min-height: 70vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="progressBar"></div>
+  <div class="login-overlay" id="loginOverlay">
+    <div class="login-card">
+      <h2>Вход в POS</h2>
+      <p>Введите пароль администратора или кассира. Кассир видит только кассу, администратор получает доступ ко всем разделам.</p>
+      <input id="passwordInput" class="password-input" type="password" placeholder="Введите пароль">
+      <button id="loginBtn" class="submit-btn">Войти</button>
+      <div id="loginError" class="error"></div>
+    </div>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>POS PANEL</h1>
+        <p>Google Sheets + Apps Script</p>
+        <span id="roleBadge" class="role-badge">Гость</span>
+      </div>
+      <nav id="nav" class="nav"></nav>
+      <div class="sidebar-footer">
+        <button id="openCurrentBtn" class="ghost-btn">Открыть страницу отдельно</button>
+        <button id="logoutBtn" class="ghost-btn">Выйти</button>
+      </div>
+    </aside>
+    <main class="content">
+      <div id="content" class="content-host"></div>
+    </main>
+  </div>
+
+  <script>
+    const PAGE_TITLES = {
+      pos: 'Касса',
+      products: 'Товары',
+      sales: 'Продажи',
+      expenses: 'Расходы',
+      analytics: 'Аналитика'
+    };
+
+    const ROLE_PAGES = {
+      cashier: ['pos'],
+      admin: ['pos', 'products', 'sales', 'expenses', 'analytics']
+    };
+
+    const loginOverlay = document.getElementById('loginOverlay');
+    const passwordInput = document.getElementById('passwordInput');
+    const loginBtn = document.getElementById('loginBtn');
+    const loginError = document.getElementById('loginError');
+    const nav = document.getElementById('nav');
+    const roleBadge = document.getElementById('roleBadge');
+    const content = document.getElementById('content');
+    const openCurrentBtn = document.getElementById('openCurrentBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const progressBar = document.getElementById('progressBar');
+    window.appCache = window.appCache || {};
+    window.appCacheTime = window.appCacheTime || {};
+
+    let currentRole = localStorage.getItem('posRole') || '';
+    let currentPages = JSON.parse(localStorage.getItem('posPages') || '[]');
+    let currentPage = localStorage.getItem('posActivePage') || 'pos';
+    let progressCount = 0;
+    let syncTimer = null;
+    let syncInFlight = null;
+    const pageHtmlCache = {};
+
+    function createAppStore() {
+      return {
+        products: [],
+        cart: { items: [], grandTotal: 0, total: 0 },
+        sales: [],
+        expenses: [],
+        analytics: {},
+        todayStats: {},
+        lastSync: null,
+        listeners: {},
+        subscribe(key, callback) {
+          if (!this.listeners[key]) this.listeners[key] = [];
+          this.listeners[key].push(callback);
+          return () => {
+            this.listeners[key] = (this.listeners[key] || []).filter((item) => item !== callback);
+          };
+        },
+        notify(keys) {
+          keys.forEach((key) => {
+            (this.listeners[key] || []).forEach((callback) => {
+              try {
+                callback(this[key], this);
+              } catch (error) {
+                console.error('[index] APP listener failure', key, error);
+              }
+            });
+          });
+        },
+        replaceAll(payload) {
+          this.products = Array.isArray(payload.products) ? payload.products : [];
+          this.cart = payload.cart && payload.cart.items ? payload.cart : { items: [], grandTotal: 0, total: 0 };
+          this.sales = Array.isArray(payload.sales) ? payload.sales : [];
+          this.expenses = Array.isArray(payload.expenses) ? payload.expenses : [];
+          this.analytics = payload.analytics || {};
+          this.todayStats = payload.todayStats || {};
+          this.lastSync = Date.now();
+          this.notify(['products', 'cart', 'sales', 'expenses', 'analytics', 'todayStats', 'lastSync']);
+        },
+        updateCart(newCart) {
+          this.cart = newCart && newCart.items ? newCart : { items: [], grandTotal: 0, total: 0 };
+          this.notify(['cart']);
+        },
+        updateProducts(list) {
+          this.products = Array.isArray(list) ? list : [];
+          this.notify(['products']);
+        },
+        updateSales(list) {
+          this.sales = Array.isArray(list) ? list : [];
+          this.notify(['sales']);
+        },
+        updateExpenses(list) {
+          this.expenses = Array.isArray(list) ? list : [];
+          this.notify(['expenses']);
+        },
+        updateAnalytics(data) {
+          this.analytics = data || {};
+          this.notify(['analytics']);
+        },
+        updateTodayStats(data) {
+          this.todayStats = data || {};
+          this.notify(['todayStats']);
+        },
+        touchSync() {
+          this.lastSync = Date.now();
+          this.notify(['lastSync']);
+        }
+      };
+    }
+
+    window.APP = window.APP && typeof window.APP.subscribe === 'function' ? window.APP : createAppStore();
+
+    function showProgress() {
+      progressCount += 1;
+      progressBar.style.width = '70%';
+    }
+
+    function hideProgress() {
+      progressCount = Math.max(0, progressCount - 1);
+      if (progressCount > 0) return;
+      progressBar.style.width = '100%';
+      setTimeout(() => {
+        if (progressCount === 0) progressBar.style.width = '0%';
+      }, 300);
+    }
+
+    function getCachedData(key) {
+      const age = Date.now() - (window.appCacheTime[key] || 0);
+      if (age < 30000 && window.appCache[key]) {
+        return window.appCache[key];
+      }
+      return null;
+    }
+
+    function setCachedData(key, data) {
+      if (data === null || data === undefined) {
+        delete window.appCache[key];
+        delete window.appCacheTime[key];
+        return;
+      }
+      window.appCache[key] = data;
+      window.appCacheTime[key] = Date.now();
+    }
+
+    window.getCachedData = getCachedData;
+    window.setCachedData = setCachedData;
+    window.refreshAppData = refreshAppData;
+    window.startAppSync = startAppSync;
+    window.stopAppSync = stopAppSync;
+
+    function baseUrl() {
+      return window.location.href.split('?')[0];
+    }
+
+    function pageUrl(page) {
+      return baseUrl() + '?page=' + encodeURIComponent(page);
+    }
+
+    function renderNav() {
+      nav.innerHTML = '';
+      currentPages.forEach((page) => {
+        const btn = document.createElement('button');
+        btn.textContent = PAGE_TITLES[page] || page;
+        btn.className = page === currentPage ? 'active' : '';
+        btn.onclick = () => openPage(page);
+        nav.appendChild(btn);
+      });
+    }
+
+    function openPage(page) {
+      if (!currentPages.includes(page)) return;
+      currentPage = page;
+      localStorage.setItem('posActivePage', page);
+      console.log('[index] openPage', page);
+      loadPageContent(page);
+      renderNav();
+    }
+
+    function cleanupInjectedAssets() {
+      document.querySelectorAll('[data-pos-page-style="true"]').forEach((node) => node.remove());
+    }
+
+    function executeEmbeddedScripts(container) {
+      const scripts = Array.from(container.querySelectorAll('script'));
+      scripts.forEach((oldScript) => {
+        const newScript = document.createElement('script');
+        if (oldScript.src) {
+          newScript.src = oldScript.src;
+        } else {
+          newScript.textContent = `(function() {\n${oldScript.textContent}\n})();`;
+        }
+        Array.from(oldScript.attributes).forEach((attr) => {
+          if (attr.name !== 'src') {
+            newScript.setAttribute(attr.name, attr.value);
+          }
+        });
+        oldScript.parentNode.replaceChild(newScript, oldScript);
+      });
+    }
+
+    function renderPageHtml(page, html) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(html, 'text/html');
+      cleanupInjectedAssets();
+
+      doc.querySelectorAll('style').forEach((styleEl) => {
+        const clonedStyle = document.createElement('style');
+        clonedStyle.setAttribute('data-pos-page-style', 'true');
+        clonedStyle.textContent = styleEl.textContent;
+        document.head.appendChild(clonedStyle);
+      });
+
+      content.innerHTML = doc.body ? doc.body.innerHTML : html;
+      executeEmbeddedScripts(content);
+      console.log('[index] content rendered', page);
+    }
+
+    function fetchPageHtml(page, showLoader) {
+      if (pageHtmlCache[page]) {
+        renderPageHtml(page, pageHtmlCache[page]);
+        return;
+      }
+      if (showLoader) showProgress();
+      google.script.run
+        .withSuccessHandler((html) => {
+          pageHtmlCache[page] = html;
+          renderPageHtml(page, html);
+          if (showLoader) hideProgress();
+        })
+        .withFailureHandler((error) => {
+          console.error('[index] webGetPageHtml failure', page, error);
+          if (showLoader) hideProgress();
+        })
+        .webGetPageHtml(page);
+    }
+
+    function loadPageContent(page) {
+      console.log('[index] loadPageContent', page);
+      if (typeof window.__pageCleanup === 'function') {
+        try {
+          window.__pageCleanup();
+        } catch (error) {
+          console.error('[index] page cleanup failure', error);
+        }
+      }
+      window.__pageCleanup = null;
+      fetchPageHtml(page, !pageHtmlCache[page]);
+    }
+
+    function prefetchPageHtml(page) {
+      if (!page || pageHtmlCache[page]) return;
+      google.script.run
+        .withSuccessHandler((html) => {
+          pageHtmlCache[page] = html;
+        })
+        .withFailureHandler((error) => {
+          console.error('[index] prefetch webGetPageHtml failure', page, error);
+        })
+        .webGetPageHtml(page);
+    }
+
+    function syncLegacyCaches(data) {
+      setCachedData('products', data.products || []);
+      setCachedData('cart', data.cart || { items: [], grandTotal: 0, total: 0 });
+      setCachedData('sales', data.sales || []);
+      setCachedData('expenses', data.expenses || []);
+      setCachedData('analytics', data.analytics || {});
+      setCachedData('todayStats', data.todayStats || {});
+      setCachedData('products:1:50', {
+        items: (data.products || []).slice(0, 50),
+        total: (data.products || []).length,
+        page: 1,
+        pageSize: 50
+      });
+    }
+
+    function applyAppPayload(data) {
+      syncLegacyCaches(data);
+      window.APP.replaceAll(data);
+    }
+
+    function refreshAppData(showLoader) {
+      if (syncInFlight) return syncInFlight;
+      if (showLoader) showProgress();
+      syncInFlight = new Promise((resolve) => {
+        google.script.run
+          .withSuccessHandler((result) => {
+            if (showLoader) hideProgress();
+            syncInFlight = null;
+            if (result && result.success && result.data) {
+              applyAppPayload(result.data);
+              resolve(result.data);
+              return;
+            }
+            resolve(null);
+          })
+          .withFailureHandler((error) => {
+            console.error('[index] webGetAll failure', error);
+            if (showLoader) hideProgress();
+            syncInFlight = null;
+            resolve(null);
+          })
+          .webGetAll();
+      });
+      return syncInFlight;
+    }
+
+    function startAppSync() {
+      if (syncTimer) return;
+      syncTimer = setInterval(() => refreshAppData(true), 60000);
+    }
+
+    function stopAppSync() {
+      if (!syncTimer) return;
+      clearInterval(syncTimer);
+      syncTimer = null;
+    }
+
+    function applySession() {
+      roleBadge.textContent = currentRole === 'admin' ? 'Администратор' : 'Кассир';
+      loginOverlay.style.display = 'none';
+      const fallbackPage = currentPages.includes('pos') ? 'pos' : currentPages[0];
+      if (!currentPages.includes(currentPage)) {
+        currentPage = fallbackPage;
+      }
+      renderNav();
+      openPage(currentPage || fallbackPage);
+      currentPages.forEach((page) => {
+        if (page !== currentPage) prefetchPageHtml(page);
+      });
+      startAppSync();
+    }
+
+    function authenticate() {
+      loginError.textContent = '';
+      const password = passwordInput.value.trim();
+      console.log('[index] authenticate start');
+      showProgress();
+
+      google.script.run
+        .withSuccessHandler((response) => {
+          console.log('[index] authenticate success', response);
+          hideProgress();
+          if (!response || !response.success) {
+            loginError.textContent = response && response.error ? response.error : 'Ошибка входа';
+            return;
+          }
+
+          currentRole = response.data.role;
+          currentPages = response.data.pages || ROLE_PAGES[currentRole] || ['pos'];
+          localStorage.setItem('posRole', currentRole);
+          localStorage.setItem('posPages', JSON.stringify(currentPages));
+          currentPage = currentPages.includes('pos') ? 'pos' : currentPages[0];
+          applySession();
+          refreshAppData(true);
+        })
+        .withFailureHandler((error) => {
+          console.error('[index] authenticate failure', error);
+          hideProgress();
+          loginError.textContent = error && error.message ? error.message : 'Ошибка выполнения';
+        })
+        .webAuthenticate(password);
+    }
+
+    function logout() {
+      currentRole = '';
+      currentPages = [];
+      currentPage = 'pos';
+      localStorage.removeItem('posRole');
+      localStorage.removeItem('posPages');
+      localStorage.removeItem('posActivePage');
+      cleanupInjectedAssets();
+      content.innerHTML = '';
+      roleBadge.textContent = 'Гость';
+      nav.innerHTML = '';
+      passwordInput.value = '';
+      stopAppSync();
+      window.appCache = {};
+      window.appCacheTime = {};
+      window.APP.replaceAll({
+        products: [],
+        cart: { items: [], grandTotal: 0, total: 0 },
+        sales: [],
+        expenses: [],
+        analytics: {},
+        todayStats: {}
+      });
+      loginOverlay.style.display = 'flex';
+      setTimeout(() => passwordInput.focus(), 0);
+    }
+
+    loginBtn.addEventListener('click', authenticate);
+    passwordInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') authenticate();
+    });
+    logoutBtn.addEventListener('click', logout);
+    openCurrentBtn.addEventListener('click', () => {
+      if (!currentPage) return;
+      window.open(pageUrl(currentPage), '_blank');
+    });
+
+    if (currentRole && ROLE_PAGES[currentRole]) {
+      currentPages = currentPages.length ? currentPages : ROLE_PAGES[currentRole];
+      console.log('[index] restore session', currentRole, currentPages);
+      applySession();
+      refreshAppData(true);
+    } else {
+      logout();
+    }
+  </script>
+</body>
+</html>

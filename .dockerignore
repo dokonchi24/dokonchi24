@@ -1,0 +1,10 @@
+.git
+**/.next
+**/node_modules
+**/target
+**/.m2
+**/*.log
+**/.env
+**/.env.*
+!.env.example
+.DS_Store

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Аналитика</title>
+  <style>
+    :root { --bg:#0e151c; --panel:#16212b; --line:#273543; --text:#edf3f8; --muted:#91a4b5; --accent:#38bdf8; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding:20px}
+    .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:20px}
+    .metric h2,.card h2{margin:0;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.08em}
+    .metric b{display:block;margin-top:10px;font-size:34px}
+    table{width:100%;border-collapse:collapse} th,td{padding:12px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left} th{color:var(--muted);font-size:12px;text-transform:uppercase}.num{text-align:right;white-space:nowrap}
+    .tables{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+    #progressBar{position:fixed;top:0;left:0;height:2px;width:0%;background:#4ecca3;transition:width 0.3s ease;z-index:9999}
+    .toastArea{position:fixed;top:18px;right:18px;display:grid;gap:10px}.toast{min-width:280px;max-width:360px;padding:14px 16px;border-radius:16px;background:#111920;border:1px solid rgba(255,255,255,.08)}
+    .refresh-row { margin-top: 14px; color: var(--muted); font-size: 13px; } .refresh-row button { margin-left: 8px; border: 0; background: transparent; color: #38bdf8; cursor: pointer; font-weight: 700; padding: 0; width: auto; }
+    @media (max-width:1100px){ .grid,.tables{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div id="progressBar"></div>
+  <div class="toastArea" id="toastArea"></div>
+  <div class="grid">
+    <div class="card metric"><h2>Выручка всего</h2><b id="revTotal">0</b></div>
+    <div class="card metric"><h2>Выручка сегодня</h2><b id="revToday">0</b></div>
+    <div class="card metric"><h2>Выручка за месяц</h2><b id="revMonth">0</b></div>
+    <div class="card metric"><h2>Прибыль всего</h2><b id="profitTotal">0</b></div>
+    <div class="card metric"><h2>Прибыль сегодня</h2><b id="profitToday">0</b></div>
+    <div class="card metric"><h2>Прибыль за месяц</h2><b id="profitMonth">0</b></div>
+    <div class="card metric"><h2>Расходы всего</h2><b id="expensesTotal">0</b></div>
+  </div>
+  <div class="tables">
+    <section class="card">
+      <h2>Топ товары за месяц</h2>
+      <table><thead><tr><th>Товар</th><th class="num">Количество</th></tr></thead><tbody id="topBody"></tbody></table>
+    </section>
+    <section class="card">
+      <h2>Низкий остаток (≤5)</h2>
+      <table><thead><tr><th>Товар</th><th class="num">Себестоимость</th><th class="num">Продажа</th><th class="num">Остаток</th><th>Статус</th></tr></thead><tbody id="stockBody"></tbody></table>
+      <div class="refresh-row">Обновлено: <span id="lastUpdated">-</span> <button id="refreshBtn">обновить сейчас</button></div>
+    </section>
+  </div>
+  <script>
+    (function() {
+    const progressBar=document.getElementById('progressBar'),toastArea=document.getElementById('toastArea'),refreshBtn=document.getElementById('refreshBtn'),lastUpdated=document.getElementById('lastUpdated');
+    const hostWindow = window.parent && window.parent.APP ? window.parent : window;
+    const APP = hostWindow.APP;
+    function toast(m){if(!m)return;const el=document.createElement('div');el.className='toast';el.textContent=m;toastArea.appendChild(el);setTimeout(()=>el.remove(),3200)} function money(v){return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(v)||0)} function esc(v){return String(v||'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]))}
+    function setText(id,v){document.getElementById(id).textContent=money(v)}
+    function setUpdated(){ lastUpdated.textContent = APP && APP.lastSync ? new Date(APP.lastSync).toLocaleTimeString('ru-RU') : '-'; }
+    function render(data){ console.log('rendering', data); setText('revTotal',data.totalRevenue); setText('revToday',data.todayRevenue); setText('revMonth',data.monthRevenue); setText('profitTotal',data.netProfit); setText('profitToday',data.todayProfit); setText('profitMonth',data.monthProfit); setText('expensesTotal',data.totalExpenses); document.getElementById('topBody').innerHTML=(data.topProducts||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td class="num">'+money(i.qty)+'</td></tr>').join('')||'<tr><td colspan="2" style="padding:24px;color:#91a4b5;text-align:center;">Нет данных</td></tr>'; document.getElementById('stockBody').innerHTML=(data.lowStock||[]).map(i=>'<tr><td>'+esc(i.name)+'</td><td class="num">'+money(i.costPrice)+'</td><td class="num">'+money(i.salePrice)+'</td><td class="num">'+money(i.stock)+'</td><td>'+esc(i.status)+'</td></tr>').join('')||'<tr><td colspan="5" style="padding:24px;color:#91a4b5;text-align:center;">Нет товаров с низким остатком</td></tr>'; }
+    function renderFromApp(){ render(APP && APP.analytics ? APP.analytics : {}); setUpdated(); }
+    function init(){ console.log('[analytics] page loaded'); renderFromApp(); }
+    refreshBtn.addEventListener('click',()=>hostWindow.refreshAppData(true)); const unsubs=[APP.subscribe('analytics',renderFromApp),APP.subscribe('lastSync',setUpdated)]; window.__pageCleanup = () => { unsubs.forEach(unsub => unsub()); }; init();
+    })();
+  </script>
+</body>
+</html>

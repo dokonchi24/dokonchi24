@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Продажи</title>
+  <style>
+    :root { --bg:#0e151c; --panel:#16212b; --line:#273543; --text:#edf3f8; --muted:#91a4b5; --accent:#38bdf8; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding:20px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:20px;margin-bottom:20px}
+    .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+    input,button{width:100%;border-radius:14px;border:1px solid #3c4f60;background:#0d141a;color:var(--text);padding:12px 14px;font-size:14px}
+    button{cursor:pointer;font-weight:700;background:linear-gradient(180deg,#38bdf8,#0284c7);border:0}
+    table{width:100%;border-collapse:collapse} th,td{padding:12px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left} th{color:var(--muted);font-size:12px;text-transform:uppercase} .num{text-align:right;white-space:nowrap}
+    h1,h2{margin:0 0 14px} h2{color:var(--muted);font-size:15px;text-transform:uppercase}
+    #progressBar{position:fixed;top:0;left:0;height:2px;width:0%;background:#4ecca3;transition:width 0.3s ease;z-index:9999}
+    .toastArea{position:fixed;top:18px;right:18px;display:grid;gap:10px}.toast{min-width:280px;max-width:360px;padding:14px 16px;border-radius:16px;background:#111920;border:1px solid rgba(255,255,255,.08)}
+    .refresh-row { margin-top: 14px; color: var(--muted); font-size: 13px; } .refresh-row button { margin-left: 8px; border: 0; background: transparent; color: #38bdf8; cursor: pointer; font-weight: 700; padding: 0; width: auto; }
+    @media (max-width:960px){ .filters{grid-template-columns:1fr 1fr} }
+  </style>
+</head>
+<body>
+  <div id="progressBar"></div>
+  <div class="toastArea" id="toastArea"></div>
+  <section class="card">
+    <h1>Продажи</h1>
+    <div class="filters">
+      <div><h2>Дата от</h2><input id="dateFrom" type="date"></div>
+      <div><h2>Дата до</h2><input id="dateTo" type="date"></div>
+      <div><h2>Выручка</h2><input id="revenueTotal" type="text" readonly></div>
+      <div><button id="filterBtn">Применить фильтр</button></div>
+    </div>
+  </section>
+  <section class="card">
+    <table>
+      <thead><tr><th>Дата</th><th>Чек</th><th>Товар</th><th class="num">Кол-во</th><th class="num">Цена</th><th class="num">Сумма</th><th class="num">Прибыль</th></tr></thead>
+      <tbody id="salesBody"></tbody>
+    </table>
+    <div class="refresh-row"><button id="prevPageBtn">предыдущая</button><span id="pageInfo">1 / 1</span><button id="nextPageBtn">следующая</button></div>
+    <div class="refresh-row">Обновлено: <span id="lastUpdated">-</span> <button id="refreshBtn">обновить сейчас</button></div>
+  </section>
+  <script>
+    (function() {
+    const progressBar=document.getElementById('progressBar'),toastArea=document.getElementById('toastArea'),dateFrom=document.getElementById('dateFrom'),dateTo=document.getElementById('dateTo'),revenueTotal=document.getElementById('revenueTotal'),salesBody=document.getElementById('salesBody'),refreshBtn=document.getElementById('refreshBtn'),lastUpdated=document.getElementById('lastUpdated');
+    const prevPageBtn=document.getElementById('prevPageBtn'),nextPageBtn=document.getElementById('nextPageBtn'),pageInfo=document.getElementById('pageInfo');
+    const hostWindow = window.parent && window.parent.APP ? window.parent : window;
+    const APP = hostWindow.APP;
+    let currentPage = 1, totalItems = 0;
+    const pageSize = 50;
+    function toast(m){if(!m)return;const el=document.createElement('div');el.className='toast';el.textContent=m;toastArea.appendChild(el);setTimeout(()=>el.remove(),3200)} function money(v){return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(v)||0)} function esc(v){return String(v||'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]))}
+    function setUpdated(){ lastUpdated.textContent = APP && APP.lastSync ? new Date(APP.lastSync).toLocaleTimeString('ru-RU') : '-'; }
+    function updatePager(){ const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1); pageInfo.textContent = currentPage + ' / ' + totalPages; prevPageBtn.disabled = currentPage <= 1; nextPageBtn.disabled = currentPage >= totalPages; }
+    function filteredSales(){
+      const from = dateFrom.value ? new Date(dateFrom.value) : null;
+      const to = dateTo.value ? new Date(dateTo.value) : null;
+      if (to) to.setHours(23, 59, 59, 999);
+      return (APP && Array.isArray(APP.sales) ? APP.sales : []).filter(item => {
+        if (!item || !item.date) return false;
+        const parts = String(item.date).split(' ');
+        const dateBits = (parts[0] || '').split('.');
+        const timeBits = (parts[1] || '00:00').split(':');
+        const saleDate = new Date(Number(dateBits[2]), Number(dateBits[1]) - 1, Number(dateBits[0]), Number(timeBits[0]) || 0, Number(timeBits[1]) || 0);
+        if (from && saleDate < from) return false;
+        if (to && saleDate > to) return false;
+        return true;
+      });
+    }
+    function render(){
+      const rows = filteredSales();
+      totalItems = rows.length;
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      if (currentPage > totalPages) currentPage = totalPages;
+      const pageRows = rows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+      console.log('rendering', pageRows.length, 'rows');
+      salesBody.innerHTML='';
+      if(!pageRows.length){ revenueTotal.value=money(0); salesBody.innerHTML='<tr><td colspan="7" style="padding:24px;color:#91a4b5;text-align:center;">Нет продаж за выбранный период</td></tr>'; updatePager(); setUpdated(); return; }
+      const revenue=rows.reduce((sum,item)=>sum+(Number(item.saleTotal)||0),0);
+      revenueTotal.value=money(revenue);
+      salesBody.innerHTML=pageRows.map(item=>'<tr><td>'+esc(item.date)+'</td><td>'+esc(item.saleId)+'</td><td>'+esc(item.name)+'</td><td class="num">'+money(item.qty)+'</td><td class="num">'+money(item.salePrice)+'</td><td class="num">'+money(item.saleTotal)+'</td><td class="num">'+money(item.profit)+'</td></tr>').join('');
+      updatePager();
+      setUpdated();
+    }
+    function init(){ console.log('[sales] page loaded'); render(); }
+    document.getElementById('filterBtn').addEventListener('click',()=>{ currentPage = 1; render(); }); prevPageBtn.addEventListener('click',()=>{ if(currentPage<=1)return; currentPage -= 1; render(); }); nextPageBtn.addEventListener('click',()=>{ const totalPages=Math.max(Math.ceil(totalItems / pageSize),1); if(currentPage>=totalPages)return; currentPage += 1; render(); }); refreshBtn.addEventListener('click',()=>hostWindow.refreshAppData(true)); const unsubs=[APP.subscribe('sales',render),APP.subscribe('lastSync',setUpdated)]; window.__pageCleanup = () => { unsubs.forEach(unsub => unsub()); }; init();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+package com.possaas.stores;
+
+import com.possaas.accounts.Account;
+import com.possaas.accounts.AccountRepository;
+import com.possaas.billing.PlanLimits;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class StoreService {
+
+  private final AccountRepository accountRepository;
+  private final StoreRepository storeRepository;
+
+  public StoreService(AccountRepository accountRepository, StoreRepository storeRepository) {
+    this.accountRepository = accountRepository;
+    this.storeRepository = storeRepository;
+  }
+
+  @Transactional(readOnly = true)
+  public List<StoreResponse> listStores(UUID accountId) {
+    return storeRepository.findByAccountIdOrderByName(accountId).stream()
+        .map(StoreResponse::from)
+        .toList();
+  }
+
+  @Transactional
+  public StoreResponse createStore(UUID accountId, StoreRequest request) {
+    Account account = accountRepository.findById(accountId)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+    long currentStores = storeRepository.countByAccountId(accountId);
+    if (PlanLimits.forPlan(account.getPlan()).storesExceeded(currentStores)) {
+      throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+          "Tarif chegarasi: do'konlar soni yetarli emas. Tarifni yangilang.");
+    }
+
+    Store store = new Store();
+    store.setAccount(account);
+    store.setName(request.name().trim());
+    store.setAddress(trimToNull(request.address()));
+    store.setTimezone(trimToDefault(request.timezone(), "Asia/Tashkent"));
+    store.setEngine(request.engine() == null ? StoreEngine.GROCERY : request.engine());
+    return StoreResponse.from(storeRepository.save(store));
+  }
+
+  private String trimToNull(String value) {
+    if (value == null || value.trim().isEmpty()) {
+      return null;
+    }
+    return value.trim();
+  }
+
+  private String trimToDefault(String value, String defaultValue) {
+    if (value == null || value.trim().isEmpty()) {
+      return defaultValue;
+    }
+    return value.trim();
+  }
+}

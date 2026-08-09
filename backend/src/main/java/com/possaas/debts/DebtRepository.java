@@ -1,0 +1,33 @@
+package com.possaas.debts;
+
+import jakarta.persistence.LockModeType;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+public interface DebtRepository extends JpaRepository<Debt, UUID> {
+
+  @EntityGraph(attributePaths = {"customer", "payments"})
+  List<Debt> findByAccountIdAndStoreIdOrderByDueDateAscCreatedAtDesc(UUID accountId, UUID storeId);
+
+  Optional<Debt> findByAccountIdAndStoreIdAndSaleId(UUID accountId, UUID storeId, UUID saleId);
+
+  @EntityGraph(attributePaths = {"account", "customer", "store"})
+  List<Debt> findByStatus(DebtStatus status);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("""
+      select d from Debt d
+      join fetch d.customer
+      where d.id = :debtId and d.account.id = :accountId and d.store.id = :storeId
+      """)
+  Optional<Debt> lockDebt(
+      @Param("accountId") UUID accountId,
+      @Param("storeId") UUID storeId,
+      @Param("debtId") UUID debtId);
+}

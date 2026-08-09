@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Товары</title>
+  <style>
+    :root { --bg:#0e151c; --panel:#16212b; --line:#273543; --text:#edf3f8; --muted:#91a4b5; --accent:#38bdf8; --green:#22c55e; --red:#ef4444; }
+    * { box-sizing:border-box; } body { margin:0; background:var(--bg); color:var(--text); font-family:Arial,sans-serif; padding:20px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:24px; padding:20px; margin-bottom:20px; }
+    h1,h2 { margin:0 0 14px; } h2 { color:var(--muted); font-size:15px; text-transform:uppercase; letter-spacing:.08em; }
+    .toolbar, .form-grid { display:grid; gap:12px; } .toolbar { grid-template-columns:1fr auto; } .form-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+    input, select, button, textarea { width:100%; border-radius:14px; border:1px solid #3c4f60; background:#0d141a; color:var(--text); padding:12px 14px; font-size:14px; }
+    textarea { min-height:90px; resize:vertical; }
+    button { cursor:pointer; font-weight:700; } .primary { background:linear-gradient(180deg,#38bdf8,#0284c7); border:0; } .danger { background:linear-gradient(180deg,#fb7185,#dc2626); border:0; }
+    table { width:100%; border-collapse:collapse; } th,td { padding:12px 10px; border-bottom:1px solid rgba(255,255,255,.06); text-align:left; } th { color:var(--muted); font-size:12px; text-transform:uppercase; }
+    .num { text-align:right; white-space:nowrap; } .actions { display:flex; gap:8px; }
+    .toastArea { position:fixed; top:18px; right:18px; display:grid; gap:10px; } .toast { min-width:280px; max-width:360px; padding:14px 16px; border-radius:16px; background:#111920; border:1px solid rgba(255,255,255,.08); } .toast.error{border-color:rgba(239,68,68,.35)} .toast.success{border-color:rgba(34,197,94,.35)}
+    #progressBar { position:fixed; top:0; left:0; height:2px; width:0%; background:#4ecca3; transition:width 0.3s ease; z-index:9999; }
+    .refresh-row { margin-top: 14px; color: var(--muted); font-size: 13px; } .refresh-row button { margin-left: 8px; border: 0; background: transparent; color: #38bdf8; cursor: pointer; font-weight: 700; padding: 0; width: auto; }
+    @media (max-width: 1100px){ .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .toolbar { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div id="progressBar"></div>
+  <div class="toastArea" id="toastArea"></div>
+  <section class="card">
+    <h1>Товары</h1>
+    <div class="toolbar">
+      <input id="searchInput" type="text" placeholder="Поиск по названию или штрихкоду">
+      <button id="addBtn" class="primary">Добавить товар</button>
+    </div>
+  </section>
+  <section class="card">
+    <h2 id="formTitle">Новый товар</h2>
+    <div class="form-grid">
+      <input id="barcodeInput" placeholder="Штрихкод">
+      <input id="nameInput" placeholder="Название">
+      <input id="purchaseInput" type="number" step="0.01" placeholder="Закупочная цена">
+      <input id="saleInput" type="number" step="0.01" placeholder="Цена продажи">
+      <input id="stockInput" type="number" step="0.001" placeholder="Остаток">
+      <select id="typeInput"><option value="штучный">штучный</option><option value="весовой">весовой</option></select>
+      <select id="unitInput"><option value="шт">шт</option><option value="кг">кг</option><option value="г">г</option><option value="л">л</option></select>
+      <button id="saveBtn" class="primary">Сохранить</button>
+    </div>
+  </section>
+  <section class="card">
+    <table>
+      <thead><tr><th>Штрихкод</th><th>Название</th><th class="num">Закупка</th><th class="num">Продажа</th><th class="num">Остаток</th><th>Тип</th><th>Ед.</th><th></th></tr></thead>
+      <tbody id="productsBody"></tbody>
+    </table>
+    <div class="refresh-row"><button id="prevPageBtn">предыдущая</button><span id="pageInfo">1 / 1</span><button id="nextPageBtn">следующая</button></div>
+    <div class="refresh-row">Обновлено: <span id="lastUpdated">-</span> <button id="refreshBtn">обновить сейчас</button></div>
+  </section>
+  <script>
+    (function() {
+    const progressBar = document.getElementById('progressBar');
+    const toastArea = document.getElementById('toastArea');
+    const searchInput = document.getElementById('searchInput');
+    const productsBody = document.getElementById('productsBody');
+    const formTitle = document.getElementById('formTitle');
+    const barcodeInput = document.getElementById('barcodeInput');
+    const nameInput = document.getElementById('nameInput');
+    const purchaseInput = document.getElementById('purchaseInput');
+    const saleInput = document.getElementById('saleInput');
+    const stockInput = document.getElementById('stockInput');
+    const typeInput = document.getElementById('typeInput');
+    const unitInput = document.getElementById('unitInput');
+    const saveBtn = document.getElementById('saveBtn');
+    const addBtn = document.getElementById('addBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const lastUpdated = document.getElementById('lastUpdated');
+    const prevPageBtn = document.getElementById('prevPageBtn');
+    const nextPageBtn = document.getElementById('nextPageBtn');
+    const pageInfo = document.getElementById('pageInfo');
+    const hostWindow = window.parent && window.parent.APP ? window.parent : window;
+    const APP = hostWindow.APP;
+
+    let editingRow = null;
+    let currentPage = 1;
+    let totalItems = 0;
+    const pageSize = 50;
+
+    function toast(message, type){ if(!message) return; const el=document.createElement('div'); el.className='toast '+(type||'error'); el.textContent=message; toastArea.appendChild(el); setTimeout(()=>el.remove(),3200); }
+    function money(v){ return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(v)||0); }
+    function esc(v){ return String(v||'').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s])); }
+    function setUpdated(){ lastUpdated.textContent = APP && APP.lastSync ? new Date(APP.lastSync).toLocaleTimeString('ru-RU') : '-'; }
+    function updatePager(){ const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1); pageInfo.textContent = currentPage + ' / ' + totalPages; prevPageBtn.disabled = currentPage <= 1; nextPageBtn.disabled = currentPage >= totalPages; }
+    function allProducts(){ return APP && Array.isArray(APP.products) ? APP.products : []; }
+
+    function currentPayload(){ return { barcode: barcodeInput.value.trim(), name: nameInput.value.trim(), purchasePrice: purchaseInput.value, salePrice: saleInput.value, stock: stockInput.value, productType: typeInput.value, unit: unitInput.value }; }
+    function resetForm(){ editingRow=null; formTitle.textContent='Новый товар'; saveBtn.textContent='Сохранить'; barcodeInput.value=''; nameInput.value=''; purchaseInput.value=''; saleInput.value=''; stockInput.value=''; typeInput.value='штучный'; unitInput.value='шт'; }
+
+    function render(){
+      const q=(searchInput.value||'').trim().toLowerCase();
+      const filtered = allProducts().filter(p => !q || String(p.name || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
+      totalItems = filtered.length;
+      const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1);
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * pageSize;
+      const pageItems = filtered.slice(start, start + pageSize);
+      console.log('rendering', pageItems.length, 'rows');
+      productsBody.innerHTML = pageItems.map(p => '<tr><td>'+esc(p.barcode)+'</td><td>'+esc(p.name)+'</td><td class="num">'+money(p.purchasePrice)+'</td><td class="num">'+money(p.salePrice)+'</td><td class="num">'+money(p.stock)+'</td><td>'+esc(p.productType)+'</td><td>'+esc(p.unit)+'</td><td><div class="actions"><button onclick="editProduct('+p.rowIndex+')">Редактировать</button><button class="danger" onclick="deleteProduct('+p.rowIndex+')">Удалить</button></div></td></tr>').join('') || '<tr><td colspan="8" style="padding:24px;color:#91a4b5;text-align:center;">Нет товаров</td></tr>';
+      updatePager();
+      setUpdated();
+    }
+    function init(){ console.log('[products] page loaded'); render(); }
+    function save(){
+      const payload=currentPayload();
+      const snapshot = allProducts().slice();
+      if(editingRow){
+        APP.updateProducts(snapshot.map(item => item.rowIndex === editingRow ? Object.assign({}, item, payload) : item));
+        google.script.run
+          .withSuccessHandler(res => {
+            if(!res || !res.success){ APP.updateProducts(snapshot); toast(res&&res.error?res.error:'Ошибка', 'error'); return; }
+            toast('Товар обновлён','success');
+            resetForm();
+            hostWindow.refreshAppData(false);
+          })
+          .withFailureHandler(err => {
+            APP.updateProducts(snapshot);
+            toast(err&&err.message?err.message:'Ошибка выполнения','error');
+          })
+          .webUpdateProduct(editingRow,payload);
+        return;
+      }
+
+      const tempItem = Object.assign({}, payload, {
+        rowIndex: Date.now(),
+        purchasePrice: Number(payload.purchasePrice) || 0,
+        salePrice: Number(payload.salePrice) || 0,
+        stock: Number(payload.stock) || 0
+      });
+      APP.updateProducts(snapshot.concat([tempItem]));
+      toast('Товар добавлен','success');
+      resetForm();
+      google.script.run
+        .withSuccessHandler(res => {
+          if(!res || !res.success){ APP.updateProducts(snapshot); toast(res&&res.error?res.error:'Ошибка', 'error'); return; }
+          hostWindow.refreshAppData(false);
+        })
+        .withFailureHandler(err => {
+          APP.updateProducts(snapshot);
+          toast(err&&err.message?err.message:'Ошибка выполнения','error');
+        })
+        .webAddProductItem(payload);
+    }
+    function editProduct(rowIndex){ const item = allProducts().find(p => p.rowIndex===rowIndex); if(!item) return; editingRow=rowIndex; formTitle.textContent='Редактирование товара'; saveBtn.textContent='Обновить'; barcodeInput.value=item.barcode; nameInput.value=item.name; purchaseInput.value=item.purchasePrice; saleInput.value=item.salePrice; stockInput.value=item.stock; typeInput.value=item.productType; unitInput.value=item.unit; window.scrollTo({top:0,behavior:'smooth'}); }
+    function deleteProduct(rowIndex){
+      if(!confirm('Удалить товар?')) return;
+      const snapshot = allProducts().slice();
+      APP.updateProducts(snapshot.filter(item => item.rowIndex !== rowIndex));
+      if(editingRow===rowIndex) resetForm();
+      toast('Товар удалён','success');
+      google.script.run
+        .withSuccessHandler(res => {
+          if(!res || !res.success){ APP.updateProducts(snapshot); toast(res&&res.error?res.error:'Ошибка', 'error'); return; }
+          hostWindow.refreshAppData(false);
+        })
+        .withFailureHandler(err => {
+          APP.updateProducts(snapshot);
+          toast(err&&err.message?err.message:'Ошибка выполнения','error');
+        })
+        .webDeleteProduct(rowIndex);
+    }
+
+    window.editProduct = editProduct;
+    window.deleteProduct = deleteProduct;
+    searchInput.addEventListener('input', render);
+    saveBtn.addEventListener('click', save);
+    addBtn.addEventListener('click', resetForm);
+    prevPageBtn.addEventListener('click', () => { if (currentPage <= 1) return; currentPage -= 1; render(); });
+    nextPageBtn.addEventListener('click', () => { const totalPages = Math.max(Math.ceil(totalItems / pageSize), 1); if (currentPage >= totalPages) return; currentPage += 1; render(); });
+    refreshBtn.addEventListener('click', () => hostWindow.refreshAppData(true));
+    const unsubs = [
+      APP.subscribe('products', render),
+      APP.subscribe('lastSync', setUpdated)
+    ];
+    window.__pageCleanup = () => { unsubs.forEach(unsub => unsub()); };
+    init();
+    })();
+  </script>
+</body>
+</html>

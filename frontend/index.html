@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>POS SaaS</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-shell">
+      <div class="auth-brand">
+        <div class="brand-mark">POS</div>
+        <div>
+          <h1>POS SaaS</h1>
+          <p>Вход в систему и регистрация первого аккаунта</p>
+        </div>
+      </div>
+
+      <section class="panel auth-panel">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Подключение</p>
+            <h3>Войти или зарегистрироваться</h3>
+          </div>
+        </div>
+        <label class="field">
+          <span>Backend URL</span>
+          <input id="apiBaseUrl" required value="http://localhost:5173">
+        </label>
+
+        <div class="auth-grid auth-grid-large">
+          <label class="field">
+            <span>Email</span>
+            <input id="authEmail" type="email" autocomplete="email" placeholder="owner@example.com">
+          </label>
+          <label class="field">
+            <span>Пароль</span>
+            <input id="authPassword" type="password" autocomplete="current-password" placeholder="Пароль">
+          </label>
+          <label class="field">
+            <span>Владелец</span>
+            <input id="ownerName" autocomplete="name" placeholder="Имя владельца">
+          </label>
+          <label class="field">
+            <span>Компания</span>
+            <input id="registerAccountName" placeholder="Название компании">
+          </label>
+          <label class="field">
+            <span>Первый магазин</span>
+            <input id="registerStoreName" placeholder="Название магазина">
+          </label>
+        </div>
+
+        <div class="auth-actions auth-actions-wide">
+          <button id="loginButton" class="primary-button" type="button">Войти</button>
+          <button id="registerButton" class="secondary-button" type="button">Регистрация</button>
+        </div>
+
+        <p id="authState" class="auth-state">Требуется вход</p>
+      </section>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">POS</div>
+        <div>
+          <h1>POS SaaS</h1>
+          <p id="tenantLabel">Магазин не выбран</p>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Основная навигация">
+        <button class="nav-item active" data-view="pos">Касса</button>
+        <button class="nav-item" data-view="products">Товары</button>
+        <button class="nav-item" data-view="members">Сотрудники</button>
+        <button class="nav-item" data-view="import">Импорт</button>
+        <button class="nav-item" data-view="sales">Продажи</button>
+        <button class="nav-item" data-view="expenses">Расходы</button>
+        <button class="nav-item" data-view="analytics">Аналитика</button>
+        <button class="nav-item" data-view="settings">Настройки</button>
+      </nav>
+
+      <div class="sidebar-status">
+        <span id="apiStatusDot" class="status-dot idle"></span>
+        <span id="apiStatusText">API не проверен</span>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Рабочее место</p>
+          <h2 id="viewTitle">Касса</h2>
+        </div>
+        <div class="topbar-actions">
+          <button id="refreshButton" class="icon-button" title="Обновить данные" aria-label="Обновить данные">R</button>
+          <button id="openSettingsButton" class="secondary-button">Настройки API</button>
+        </div>
+      </header>
+
+      <section id="notice" class="notice hidden"></section>
+
+      <section id="view-pos" class="view active">
+        <div class="pos-layout">
+          <section class="panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">Сканирование</p>
+                <h3>Корзина</h3>
+              </div>
+              <button id="clearCartButton" class="secondary-button">Очистить</button>
+            </div>
+            <div class="scan-row">
+              <input id="barcodeInput" class="scan-input" type="text" placeholder="Штрихкод товара" autocomplete="off">
+              <button id="addBarcodeButton" class="primary-button">Добавить</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Товар</th>
+                    <th class="num">Кол-во</th>
+                    <th class="num">Цена</th>
+                    <th class="num">Сумма</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="cartBody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <aside class="panel checkout-panel">
+            <p class="eyebrow">Итого</p>
+            <div id="cartTotal" class="total">0</div>
+            <label class="field">
+              <span>Оплата</span>
+              <select id="paymentMethod">
+                <option value="CASH">Наличные</option>
+                <option value="CARD">Карта</option>
+                <option value="TRANSFER">Перевод</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Скидка</span>
+              <input id="discountInput" type="number" min="0" step="0.01" value="0">
+            </label>
+            <button id="completeSaleButton" class="pay-button">Завершить продажу</button>
+            <div class="stats-grid">
+              <div>
+                <span>Позиций</span>
+                <b id="cartCount">0</b>
+              </div>
+              <div>
+                <span>Остатки</span>
+                <b id="inventoryCount">0</b>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="view-products" class="view">
+        <section class="panel products-panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Каталог</p>
+              <h3>Товары и остатки</h3>
+            </div>
+            <input id="productSearch" class="compact-input" type="search" placeholder="Поиск">
+          </div>
+          <form id="productForm" class="product-form">
+            <input id="productBarcode" required placeholder="Штрихкод">
+            <input id="productName" required placeholder="Название">
+            <select id="productType" required>
+              <option value="PIECE">Штучный</option>
+              <option value="WEIGHT">Весовой</option>
+            </select>
+            <select id="productUnit" required>
+              <option value="PCS">PCS</option>
+              <option value="KG">KG</option>
+              <option value="G">G</option>
+              <option value="L">L</option>
+            </select>
+            <input id="productPurchasePrice" required type="number" min="0" step="0.01" placeholder="Закупка">
+            <input id="productSalePrice" required type="number" min="0" step="0.01" placeholder="Продажа">
+            <div class="product-form-actions">
+              <button class="primary-button" type="submit" id="saveProductButton">Сохранить товар</button>
+              <button class="secondary-button" type="button" id="resetProductButton">Сбросить</button>
+            </div>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Штрихкод</th>
+                  <th>Название</th>
+                  <th>Тип</th>
+                  <th class="num">Продажа</th>
+                  <th class="num">Остаток</th>
+                  <th class="num">Действия</th>
+                </tr>
+              </thead>
+              <tbody id="productsBody"></tbody>
+            </table>
+          </div>
+          <form id="inventoryForm" class="inventory-form">
+            <input id="inventoryProductLabel" readonly placeholder="Выберите товар из таблицы">
+            <input id="inventoryQuantity" type="number" min="0" step="0.001" placeholder="Остаток">
+            <input id="inventoryReason" placeholder="Причина корректировки">
+            <button class="secondary-button" type="submit">Сохранить остаток</button>
+          </form>
+        </section>
+      </section>
+
+      <section id="view-sales" class="view">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">История</p>
+              <h3>Последние продажи</h3>
+            </div>
+            <span id="salesTotal" class="summary-chip">0</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Чек</th>
+                  <th class="num">Сумма</th>
+                  <th class="num">Прибыль</th>
+                  <th>Оплата</th>
+                </tr>
+              </thead>
+              <tbody id="salesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-members" class="view">
+        <section class="panel members-panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Доступ</p>
+              <h3>Сотрудники и роли</h3>
+            </div>
+            <span id="memberAccessHint" class="summary-chip">OWNER / ADMIN</span>
+          </div>
+
+          <form id="memberForm" class="member-form">
+            <input id="memberName" required placeholder="Имя сотрудника">
+            <input id="memberEmail" required type="email" placeholder="Email">
+            <input id="memberPassword" required type="password" placeholder="Пароль">
+            <select id="memberRole" required>
+              <option value="CASHIER">CASHIER</option>
+              <option value="ACCOUNTANT">ACCOUNTANT</option>
+              <option value="ADMIN">ADMIN</option>
+              <option value="OWNER">OWNER</option>
+            </select>
+            <select id="memberStoreId">
+              <option value="">Весь аккаунт</option>
+            </select>
+            <button class="primary-button" type="submit">Пригласить</button>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Имя</th>
+                  <th>Email</th>
+                  <th>Роль</th>
+                  <th>Магазин</th>
+                  <th>Создан</th>
+                </tr>
+              </thead>
+              <tbody id="membersBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-import" class="view">
+        <section class="panel import-panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Миграция</p>
+              <h3>Импорт из CSV</h3>
+            </div>
+          </div>
+
+          <div class="import-help">
+            <p>Поддерживается CSV из Google Sheets. Ожидаемые колонки для товаров:</p>
+            <code>barcode,name,productType,unit,purchasePrice,salePrice,quantity</code>
+            <p>Если `quantity` заполнен, остаток будет установлен для текущего магазина.</p>
+          </div>
+
+          <div class="import-source">
+            <label class="field">
+              <span>CSV файл</span>
+              <input id="importFile" type="file" accept=".csv,text/csv">
+            </label>
+            <label class="field">
+              <span>Или вставьте CSV</span>
+              <textarea id="importText" rows="10" placeholder="barcode,name,productType,unit,purchasePrice,salePrice,quantity"></textarea>
+            </label>
+          </div>
+
+          <div class="import-actions">
+            <button id="parseImportButton" class="secondary-button" type="button">Разобрать</button>
+            <button id="runImportButton" class="primary-button" type="button" disabled>Импортировать</button>
+          </div>
+
+          <div id="importSummary" class="import-summary empty-block">Пока ничего не загружено</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Штрихкод</th>
+                  <th>Название</th>
+                  <th>Цена</th>
+                  <th>Остаток</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody id="importPreviewBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-expenses" class="view">
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Учет</p>
+              <h3>Расходы</h3>
+            </div>
+          </div>
+          <form id="expenseForm" class="expense-form">
+            <input id="expenseDescription" required placeholder="Описание">
+            <input id="expenseAmount" required type="number" min="0.01" step="0.01" placeholder="Сумма">
+            <input id="expenseCategory" required placeholder="Категория">
+            <select id="expensePaymentMethod" required>
+              <option value="CASH">Наличные</option>
+              <option value="CARD">Карта</option>
+              <option value="TRANSFER">Перевод</option>
+            </select>
+            <input id="expenseComment" placeholder="Комментарий">
+            <button class="primary-button" type="submit">Добавить</button>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Дата</th>
+                  <th>Описание</th>
+                  <th>Категория</th>
+                  <th class="num">Сумма</th>
+                </tr>
+              </thead>
+              <tbody id="expensesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
+      <section id="view-analytics" class="view">
+        <div class="metrics">
+          <div class="metric"><span>Продаж</span><b id="metricSalesCount">0</b></div>
+          <div class="metric"><span>Выручка</span><b id="metricRevenue">0</b></div>
+          <div class="metric"><span>Прибыль</span><b id="metricProfit">0</b></div>
+          <div class="metric"><span>Расходы</span><b id="metricExpenses">0</b></div>
+        </div>
+        <section class="panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Контроль</p>
+              <h3>Низкий остаток</h3>
+            </div>
+          </div>
+          <div id="lowStockList" class="low-stock-list"></div>
+        </section>
+      </section>
+
+      <section id="view-settings" class="view">
+        <section class="panel settings-panel">
+          <div class="panel-header">
+            <div>
+              <p class="eyebrow">Подключение</p>
+              <h3>Компания и магазин</h3>
+            </div>
+            <button id="logoutButton" class="secondary-button" type="button">Выйти</button>
+          </div>
+          <form id="settingsForm" class="settings-form">
+            <div class="setup-grid">
+              <section class="setup-block">
+                <div class="setup-header">
+                  <div>
+                    <span>Current tenant</span>
+                    <b>Текущий аккаунт</b>
+                  </div>
+                </div>
+                <label class="field">
+                  <span>Company</span>
+                  <input id="accountName" readonly placeholder="Имя компании">
+                </label>
+                <label class="field">
+                  <span>Account ID</span>
+                  <input id="accountId" readonly placeholder="UUID account">
+                </label>
+                <label class="field">
+                  <span>Store</span>
+                  <input id="storeName" readonly placeholder="Имя магазина">
+                </label>
+              </section>
+
+              <section class="setup-block">
+                <div class="setup-header">
+                  <div>
+                    <span>Store</span>
+                    <b>Магазин</b>
+                  </div>
+                  <button id="loadStoresButton" class="secondary-button" type="button">Загрузить</button>
+                </div>
+                <select id="storeSelect"></select>
+                <div class="inline-create">
+                  <input id="newStoreName" placeholder="Новый магазин">
+                  <button id="createStoreButton" class="secondary-button" type="button">Создать</button>
+                </div>
+              </section>
+            </div>
+
+            <label class="field">
+              <span>Store ID</span>
+              <input id="storeId" readonly placeholder="UUID store">
+            </label>
+            <div class="form-actions">
+              <button class="primary-button" type="submit">Сохранить</button>
+              <button id="checkApiButton" class="secondary-button" type="button">Проверить</button>
+            </div>
+          </form>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

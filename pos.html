@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Касса</title>
+  <style>
+    :root { --bg:#0e151c; --panel:#16212b; --line:#273543; --text:#edf3f8; --muted:#91a4b5; --green:#22c55e; --red:#ef4444; --shadow:0 18px 44px rgba(0,0,0,.32); }
+    * { box-sizing:border-box; } body { margin:0; font-family:Arial,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { padding:20px; display:grid; grid-template-columns:1.7fr 1fr; gap:20px; min-height:100vh; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:24px; box-shadow:var(--shadow); overflow:hidden; }
+    .section { padding:20px 22px; border-bottom:1px solid rgba(255,255,255,.05); } .section:last-child { border-bottom:0; }
+    h1,h2 { margin:0 0 14px; } h1 { font-size:28px; } h2 { font-size:16px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+    .scan { width:100%; padding:18px 20px; border-radius:18px; border:1px solid #405364; background:#0d141a; color:var(--text); font-size:24px; font-weight:700; outline:none; }
+    .scan:focus { border-color:#38bdf8; box-shadow:0 0 0 4px rgba(56,189,248,.12); }
+    .hint { margin-top:10px; color:var(--muted); font-size:13px; }
+    table { width:100%; border-collapse:collapse; } th,td { padding:14px 12px; border-bottom:1px solid rgba(255,255,255,.06); } th { text-align:left; color:var(--muted); font-size:12px; text-transform:uppercase; }
+    td.num, th.num { text-align:right; white-space:nowrap; } .name { font-weight:700; } .sub { display:block; margin-top:4px; color:var(--muted); font-size:12px; }
+    .remove { border:0; padding:10px 12px; border-radius:12px; background:rgba(239,68,68,.14); color:#fecaca; cursor:pointer; }
+    .summary { padding:24px; display:grid; gap:16px; } .total { font-size:54px; font-weight:800; line-height:1; }
+    .btn { width:100%; border:0; border-radius:18px; padding:18px; font-size:20px; font-weight:800; cursor:pointer; } .btn:disabled{opacity:.6}
+    .pay { background:linear-gradient(180deg,#22c55e,#15803d); color:#fff; } .ret { background:linear-gradient(180deg,#fb7185,#dc2626); color:#fff; } .clear { background:linear-gradient(180deg,#334155,#1f2937); color:#fff; }
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .stat { padding:16px; border-radius:16px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.05); }
+    .stat b { display:block; margin-top:8px; font-size:28px; }
+    .empty { text-align:center; color:var(--muted); padding:28px; }
+    .refresh-row { margin-top: 12px; color: var(--muted); font-size: 13px; }
+    .refresh-row button { margin-left: 8px; border: 0; background: transparent; color: #38bdf8; cursor: pointer; font-weight: 700; padding: 0; }
+    #progressBar { position:fixed; top:0; left:0; height:2px; width:0%; background:#4ecca3; transition:width 0.3s ease; z-index:9999; }
+    .toastArea { position:fixed; top:18px; right:18px; display:grid; gap:10px; z-index:5; } .toast { min-width:280px; max-width:360px; padding:14px 16px; border-radius:16px; background:#111920; border:1px solid rgba(255,255,255,.08); } .toast.error{border-color:rgba(239,68,68,.35)} .toast.success{border-color:rgba(34,197,94,.35)} .toast.warning{border-color:rgba(250,204,21,.35)}
+    @media (max-width: 960px){ .wrap { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div id="progressBar"></div>
+  <div class="toastArea" id="toastArea"></div>
+  <div class="wrap">
+    <section class="card">
+      <div class="section">
+        <h1>Касса</h1>
+        <input id="scanInput" class="scan" type="text" placeholder="Сканируй штрихкод и нажми Enter" autofocus autocomplete="off">
+        <div class="hint">Поле удерживает фокус автоматически для быстрого сканирования.</div>
+      </div>
+      <div id="cartContainer" class="section">
+        <table>
+          <thead><tr><th>Товар</th><th class="num">Кол-во</th><th class="num">Цена</th><th class="num">Сумма</th><th></th></tr></thead>
+          <tbody id="cartBody"><tr><td colspan="5" class="empty">Корзина пуста</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+    <aside class="card summary">
+      <div>
+        <h2>Итого</h2>
+        <div id="totalValue" class="total">0</div>
+      </div>
+      <button id="btnPay" class="btn pay" onclick="handleCompleteSale()">ОПЛАТА</button>
+      <button id="btnReturn" class="btn ret" onclick="handleReturnSale()">Возврат</button>
+      <button id="btnClear" class="btn clear" onclick="handleClearCart()">Очистить корзину</button>
+      <div>
+        <h2>Статистика за день</h2>
+        <div class="stats">
+          <div class="stat">Чеков<b id="checksValue">0</b></div>
+          <div class="stat">Выручка<b id="revenueValue">0</b></div>
+        </div>
+        <div class="refresh-row">Обновлено: <span id="lastUpdated">-</span> <button id="refreshBtn">обновить сейчас</button></div>
+      </div>
+    </aside>
+  </div>
+  <script>
+    (function() {
+    const scanInput = document.getElementById('scanInput');
+    const cartBody = document.getElementById('cartBody');
+    const totalValue = document.getElementById('totalValue');
+    const checksValue = document.getElementById('checksValue');
+    const revenueValue = document.getElementById('revenueValue');
+    const progressBar = document.getElementById('progressBar');
+    const toastArea = document.getElementById('toastArea');
+    const cartContainer = document.getElementById('cartContainer');
+    const payBtn = document.getElementById('btnPay');
+    const returnBtn = document.getElementById('btnReturn');
+    const clearBtn = document.getElementById('btnClear');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const lastUpdated = document.getElementById('lastUpdated');
+    const hostWindow = window.parent && window.parent.APP ? window.parent : window;
+    const APP = hostWindow.APP;
+    let pendingBarcode = '';
+    let lastCartJson = null;
+    let lastStatsJson = null;
+    let pendingBusy = 0;
+    let pendingLoads = 0;
+    let promptOpen = false;
+    let currentCartState = { items: [], grandTotal: 0 };
+    let optimisticEntries = [];
+
+    function showProgress(){ pendingLoads += 1; progressBar.style.width = '70%'; }
+    function hideProgress(){ pendingLoads = Math.max(0, pendingLoads - 1); if (pendingLoads > 0) return; progressBar.style.width = '100%'; setTimeout(() => { if (pendingLoads === 0) progressBar.style.width = '0%'; }, 300); }
+    function setLoading(v, mode){
+      const showBar = mode === 'refresh' || mode === 'initial';
+      if (mode !== 'refresh' && mode !== 'initial') {
+        pendingBusy = Math.max(0, pendingBusy + (v ? 1 : -1));
+      }
+      if(showBar){
+        if(v) showProgress();
+        else hideProgress();
+      }
+    }
+    function focusScan(){ setTimeout(() => { if (!promptOpen && scanInput) scanInput.focus(); }, 100); }
+    function refocus(){ focusScan(); }
+    function showError(message){ toast(message || 'Ошибка', 'error'); }
+    function showSuccess(message){ toast(message || 'Готово', 'success'); }
+    function money(v){ return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(v)||0); }
+    function qty(v){ return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(Number(v)||0); }
+    function esc(v){ return String(v||'').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s])); }
+    function toast(message, type){ if(!message) return; const el=document.createElement('div'); el.className='toast '+(type||'error'); el.textContent=message; toastArea.appendChild(el); setTimeout(()=>el.remove(),3200); }
+    function run(method, args, ok, options){
+      const loadingMode = options && options.loadingMode ? options.loadingMode : 'silent';
+      console.log('[pos] run', method, args || []);
+      setLoading(true, loadingMode);
+      let r=google.script.run.withSuccessHandler(res=>{ console.log('[pos] success', method, res); setLoading(false, loadingMode); if(!res||!res.success){ showError(res&&res.error?res.error:'Ошибка'); refocus(); return; } ok(res.data||{}); refocus(); }).withFailureHandler(err=>{ console.error('[pos] failure', method, err); setLoading(false, loadingMode); showError(err&&err.message?err.message:'Ошибка выполнения'); refocus(); }); r[method].apply(r,args||[]);
+    }
+    function setUpdated(){ lastUpdated.textContent = APP && APP.lastSync ? new Date(APP.lastSync).toLocaleTimeString('ru-RU') : '-'; }
+    function cloneCart(cart){ return JSON.parse(JSON.stringify(cart || { items: [], grandTotal: 0 })); }
+    function renderCart(cart){ console.log('rendering', cart); currentCartState = cloneCart(cart && cart.items ? cart : { items: [], grandTotal: 0 }); const items = currentCartState.items || []; const hasItems = items.length > 0; totalValue.textContent = money(currentCartState && currentCartState.grandTotal ? currentCartState.grandTotal : 0); payBtn.disabled = false; returnBtn.disabled = false; clearBtn.disabled = false; if(!hasItems){ cartBody.innerHTML='<tr><td colspan="5" class="empty">Корзина пуста</td></tr>'; return; } cartBody.innerHTML = items.map(item => '<tr><td><span class="name">'+esc(item.name)+'</span>'+(item.productType==='весовой'?'<span class="sub">'+esc(item.subtitle||'')+'</span>':'')+'</td><td class="num">'+qty(item.qty)+'</td><td class="num">'+money(item.price)+'</td><td class="num">'+money(item.total)+'</td><td><button class="remove" onclick="handleRemoveItem('+item.rowIndex+')">Удалить</button></td></tr>').join(''); }
+    function renderStats(data){ console.log('rendering', data); checksValue.textContent = money(data&&data.checks?data.checks:0); revenueValue.textContent = money(data&&data.revenue?data.revenue:0); }
+    function refreshCart(){ const cart = APP && APP.cart ? APP.cart : { items: [], grandTotal: 0, total: 0 }; const newJson = JSON.stringify(cart); if (newJson !== lastCartJson) { lastCartJson = newJson; renderCart(cart); } setUpdated(); }
+    function refreshStats(){ const stats = APP && APP.todayStats ? APP.todayStats : {}; const newJson = JSON.stringify(stats); if (newJson !== lastStatsJson) { lastStatsJson = newJson; renderStats(stats); } setUpdated(); }
+    function refreshAll(){ refreshCart(); refreshStats(); }
+    function init(){ console.log('[pos] page loaded'); refreshAll(); refocus(); }
+    function addToCartOptimistic(product, qtyValue) {
+      const optimisticQty = Number(qtyValue) > 0 ? Number(qtyValue) : 1;
+      const previousCart = cloneCart(currentCartState);
+      optimisticEntries.push({ barcode: product.barcode, previousCart: previousCart });
+      const optimisticCart = cloneCart(previousCart);
+      const items = optimisticCart.items || [];
+      const existingItem = items.find(item => item.name === product.name);
+      if (existingItem) {
+        existingItem.qty = Number(existingItem.qty) + optimisticQty;
+        existingItem.total = Number(existingItem.total) + (Number(product.salePrice || 0) * optimisticQty);
+        existingItem.sum = existingItem.total;
+        existingItem.subtitle = existingItem.productType === 'весовой' ? qty(existingItem.qty) + ' ' + (existingItem.unit || 'кг') : '';
+      } else {
+        items.push({
+          index: items.length,
+          rowIndex: 0,
+          name: product.name,
+          qty: optimisticQty,
+          price: Number(product.salePrice) || 0,
+          total: (Number(product.salePrice) || 0) * optimisticQty,
+          sum: (Number(product.salePrice) || 0) * optimisticQty,
+          productType: product.productType,
+          unit: product.unit,
+          subtitle: product.productType === 'весовой' ? qty(optimisticQty) + ' ' + (product.unit || 'кг') : ''
+        });
+      }
+      optimisticCart.grandTotal = Number(optimisticCart.grandTotal || 0) + ((Number(product.salePrice) || 0) * optimisticQty);
+      optimisticCart.total = optimisticCart.grandTotal;
+      renderCart(optimisticCart);
+    }
+    function removeOptimisticItem(barcode) {
+      for (let i = optimisticEntries.length - 1; i >= 0; i--) {
+        if (optimisticEntries[i].barcode === barcode) {
+          const snapshot = optimisticEntries[i].previousCart;
+          optimisticEntries.splice(i, 1);
+          renderCart(snapshot);
+          return;
+        }
+      }
+    }
+    function clearCartUI() {
+      optimisticEntries = [];
+      payBtn.disabled = true;
+      returnBtn.disabled = true;
+      clearBtn.disabled = true;
+      cartBody.innerHTML = '';
+      totalValue.textContent = '0';
+      APP.updateCart({ items: [], grandTotal: 0, total: 0 });
+      lastCartJson = JSON.stringify({ items: [], grandTotal: 0, total: 0 });
+    }
+    function askQtyForProduct(product) {
+      let qtyValue = 1;
+      promptOpen = true;
+      if (product.productType === 'весовой') {
+        const input = prompt('Весовой товар: ' + product.name + '\nВведите вес (' + (product.unit || 'кг') + '):');
+        promptOpen = false;
+        if (!input) return null;
+        qtyValue = parseFloat(String(input).replace(',', '.'));
+        if (isNaN(qtyValue) || qtyValue <= 0) {
+          showError('Некорректный вес');
+          focusScan();
+          return null;
+        }
+        return qtyValue;
+      }
+
+      const input = prompt('Товар: ' + product.name + '\nКоличество (Enter = 1):');
+      promptOpen = false;
+      qtyValue = input ? parseInt(input, 10) : 1;
+      if (isNaN(qtyValue) || qtyValue <= 0) qtyValue = 1;
+      return qtyValue;
+    }
+    function handleScan(barcode) {
+      console.log('[pos] handleScan called with:', barcode);
+      if (!barcode) return;
+      scanInput.value = '';
+      const products = window.parent?.APP?.products || window.APP?.products || [];
+      console.log('[pos] cache products count:', products.length);
+      const product = products.find(p => String(p.barcode).trim() === String(barcode).trim());
+      console.log('[pos] product found in cache:', product);
+      let qtyValue = 1;
+
+      if (product) {
+        const inputQty = askQtyForProduct(product);
+        if (inputQty === null) {
+          focusScan();
+          return;
+        }
+        qtyValue = inputQty;
+        addToCartOptimistic(product, qtyValue);
+        setLoading(true, 'busy');
+        console.log('[pos] calling webAddProduct', barcode);
+        google.script.run
+          .withSuccessHandler(res => {
+            console.log('[pos] webAddProduct result:', res);
+            if (!res || !res.success) {
+              removeOptimisticItem(barcode);
+              showError(res && res.error ? res.error : 'Ошибка');
+              focusScan();
+              return;
+            }
+            const data = res.data || {};
+            if (data.warning) toast(data.warning, 'warning');
+            optimisticEntries = optimisticEntries.filter(entry => entry.barcode !== barcode);
+            if (data.cart) {
+              APP.updateCart(data.cart);
+            }
+            focusScan();
+          })
+          .withFailureHandler(err => {
+            console.error('[pos] webAddProduct error:', err);
+            removeOptimisticItem(barcode);
+            showError(err && err.message ? err.message : err);
+            focusScan();
+          })
+          .webAddProduct(barcode, qtyValue);
+        return;
+      }
+
+      console.log('[pos] calling webAddProduct', barcode);
+      google.script.run
+        .withSuccessHandler(res => {
+          console.log('[pos] webAddProduct result:', res);
+          if (!res || !res.success) {
+            showError(res && res.error ? res.error : 'Ошибка');
+            focusScan();
+            return;
+          }
+          const data = res.data || {};
+          if (data.warning) toast(data.warning, 'warning');
+          if (data.cart) {
+            APP.updateCart(data.cart);
+          }
+          focusScan();
+        })
+        .withFailureHandler(err => {
+          console.error('[pos] webAddProduct error:', err);
+          showError(err && err.message ? err.message : err);
+          focusScan();
+        })
+        .webAddProduct(barcode);
+    }
+    function scan(){
+      const barcode=(scanInput.value||'').trim();
+      if(!barcode) return;
+      pendingBarcode=barcode;
+      scanInput.value='';
+      handleScan(barcode);
+    }
+    function handleCompleteSaleImpl() {
+      const previousCart = cloneCart(currentCartState);
+      clearCartUI();
+      showSuccess('Продажа завершена');
+      focusScan();
+      google.script.run
+        .withSuccessHandler(res => {
+          if (!res || !res.success) {
+            APP.updateCart(previousCart);
+            showError(res && res.error ? res.error : 'Ошибка');
+            return;
+          }
+          const data = res.data || {};
+          if (data.cart) {
+            APP.updateCart(data.cart);
+          }
+          hostWindow.refreshAppData(false);
+        })
+        .withFailureHandler(err => {
+          APP.updateCart(previousCart);
+          showError(err && err.message ? err.message : 'Ошибка выполнения');
+        })
+        .webCompleteSale();
+    }
+    function handleReturnSaleImpl(){ run('webReturnSale',[], data => { APP.updateCart(data.cart); toast(data.status || 'Возврат выполнен','success'); hostWindow.refreshAppData(false); focusScan(); }); }
+    function handleClearCartImpl(){
+      const previousCart = cloneCart(currentCartState);
+      clearCartUI();
+      toast('Корзина очищена','success');
+      focusScan();
+      google.script.run
+        .withSuccessHandler(res => {
+          if(!res || !res.success){ APP.updateCart(previousCart); showError(res&&res.error?res.error:'Ошибка'); return; }
+          if (res.data && res.data.cart) APP.updateCart(res.data.cart);
+          hostWindow.refreshAppData(false);
+        })
+        .withFailureHandler(err => {
+          APP.updateCart(previousCart);
+          showError(err&&err.message?err.message:'Ошибка выполнения');
+        })
+        .webClearCart();
+    }
+    function handleRemoveItemImpl(rowIndex){
+      const targetItem = (currentCartState.items || []).find(item => Number(item.rowIndex) === Number(rowIndex));
+      if (!targetItem) {
+        showError('Товар не найден в корзине');
+        focusScan();
+        return;
+      }
+      run('webRemoveItem',[targetItem.index], data => { APP.updateCart(data.cart); setUpdated(); focusScan(); });
+    }
+
+    console.log('[pos] btnPay found:', payBtn);
+    console.log('[pos] btnReturn found:', returnBtn);
+    console.log('[pos] btnClear found:', clearBtn);
+    console.log('[pos] cartContainer found:', cartContainer);
+    if (cartContainer) {
+      cartContainer.addEventListener('click', (e) => {
+        console.log('[pos] cart click', e.target);
+      });
+    }
+
+    window.handleCompleteSale = function() {
+      console.log('[pos] btnPay clicked');
+      handleCompleteSaleImpl();
+    };
+    window.handleReturnSale = function() {
+      console.log('[pos] btnReturn clicked');
+      handleReturnSaleImpl();
+    };
+    window.handleClearCart = function() {
+      console.log('[pos] btnClear clicked');
+      handleClearCartImpl();
+    };
+    window.handleRemoveItem = function(rowIndex) {
+      console.log('[pos] remove clicked', rowIndex);
+      handleRemoveItemImpl(rowIndex);
+    };
+
+    (function init() {
+      const scanInput = document.getElementById('scanInput');
+      console.log('[pos] scanInput found:', scanInput);
+
+      if (!scanInput) {
+        console.error('[pos] scanInput NOT FOUND — retrying...');
+        setTimeout(init, 100);
+        return;
+      }
+
+      scanInput.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter') return;
+        const barcode = this.value.trim();
+        console.log('[pos] scan barcode:', barcode);
+        if (!barcode) return;
+        this.value = '';
+        handleScan(barcode);
+      });
+
+      scanInput.focus();
+      console.log('[pos] scanInput ready');
+    })();
+    scanInput.addEventListener('blur', focusScan);
+    refreshBtn.addEventListener('click', () => hostWindow.refreshAppData(true));
+    const unsubs = [
+      APP.subscribe('cart', refreshCart),
+      APP.subscribe('todayStats', refreshStats),
+      APP.subscribe('lastSync', setUpdated)
+    ];
+    window.__pageCleanup = () => { unsubs.forEach(unsub => unsub()); delete window.handleCompleteSale; delete window.handleReturnSale; delete window.handleClearCart; delete window.handleRemoveItem; };
+    init();
+    })();
+  </script>
+</body>
+</html>

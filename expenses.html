@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Расходы</title>
+  <style>
+    :root { --bg:#0e151c; --panel:#16212b; --line:#273543; --text:#edf3f8; --muted:#91a4b5; --accent:#38bdf8; }
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif;padding:20px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:20px;margin-bottom:20px}
+    h1,h2{margin:0 0 14px} h2{color:var(--muted);font-size:15px;text-transform:uppercase}
+    .form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px} input,select,textarea,button{width:100%;border-radius:14px;border:1px solid #3c4f60;background:#0d141a;color:var(--text);padding:12px 14px;font-size:14px} textarea{grid-column:1/-1;min-height:90px;resize:vertical} button{cursor:pointer;font-weight:700;background:linear-gradient(180deg,#38bdf8,#0284c7);border:0}
+    table{width:100%;border-collapse:collapse} th,td{padding:12px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left} th{color:var(--muted);font-size:12px;text-transform:uppercase}.num{text-align:right;white-space:nowrap}
+    #progressBar{position:fixed;top:0;left:0;height:2px;width:0%;background:#4ecca3;transition:width 0.3s ease;z-index:9999}
+    .toastArea{position:fixed;top:18px;right:18px;display:grid;gap:10px}.toast{min-width:280px;max-width:360px;padding:14px 16px;border-radius:16px;background:#111920;border:1px solid rgba(255,255,255,.08)}
+    .refresh-row { margin-top: 14px; color: var(--muted); font-size: 13px; } .refresh-row button { margin-left: 8px; border: 0; background: transparent; color: #38bdf8; cursor: pointer; font-weight: 700; padding: 0; width: auto; }
+    @media (max-width:960px){ .form{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div id="progressBar"></div>
+  <div class="toastArea" id="toastArea"></div>
+  <section class="card">
+    <h1>Расходы</h1>
+    <div class="form">
+      <input id="descriptionInput" placeholder="Описание">
+      <input id="amountInput" type="number" step="0.01" placeholder="Сумма">
+      <select id="categoryInput"><option value="">Категория</option><option>Аренда</option><option>Закупка</option><option>Доставка</option><option>Зарплата</option><option>Хозрасходы</option><option>Реклама</option><option>Электричество</option><option>Газ</option><option>Прочее</option></select>
+      <select id="paymentInput"><option value="">Способ оплаты</option><option>Наличные</option><option>Карта</option><option>Перевод</option></select>
+      <button id="saveBtn">Добавить расход</button>
+      <div></div>
+      <textarea id="commentInput" placeholder="Комментарий"></textarea>
+    </div>
+  </section>
+  <section class="card">
+    <table>
+      <thead><tr><th>Дата</th><th>Описание</th><th class="num">Сумма</th><th>Категория</th><th>Оплата</th><th>Комментарий</th></tr></thead>
+      <tbody id="expensesBody"></tbody>
+    </table>
+    <div class="refresh-row">Обновлено: <span id="lastUpdated">-</span> <button id="refreshBtn">обновить сейчас</button></div>
+  </section>
+  <script>
+    (function() {
+    const progressBar=document.getElementById('progressBar'),toastArea=document.getElementById('toastArea'),descriptionInput=document.getElementById('descriptionInput'),amountInput=document.getElementById('amountInput'),categoryInput=document.getElementById('categoryInput'),paymentInput=document.getElementById('paymentInput'),commentInput=document.getElementById('commentInput'),expensesBody=document.getElementById('expensesBody'),refreshBtn=document.getElementById('refreshBtn'),lastUpdated=document.getElementById('lastUpdated');
+    const hostWindow = window.parent && window.parent.APP ? window.parent : window;
+    const APP = hostWindow.APP;
+    function toast(m, type){if(!m)return;const el=document.createElement('div');el.className='toast'+(type?' '+type:'');el.textContent=m;toastArea.appendChild(el);setTimeout(()=>el.remove(),3200)} function money(v){return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(v)||0)} function esc(v){return String(v||'').replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]))}
+    function setUpdated(){ lastUpdated.textContent = APP && APP.lastSync ? new Date(APP.lastSync).toLocaleTimeString('ru-RU') : '-'; }
+    function render(items){ const rows=Array.isArray(items)?items:[]; console.log('rendering', rows.length, 'rows'); expensesBody.innerHTML=''; if(!rows.length){ expensesBody.innerHTML='<tr><td colspan="6" style="padding:24px;color:#91a4b5;text-align:center;">Нет расходов</td></tr>'; return; } expensesBody.innerHTML=rows.map(item=>'<tr><td>'+esc(item.date)+'</td><td>'+esc(item.description)+'</td><td class="num">'+money(item.amount)+'</td><td>'+esc(item.category)+'</td><td>'+esc(item.paymentMethod)+'</td><td>'+esc(item.comment)+'</td></tr>').join('')}
+    function renderFromApp(){ render(APP && Array.isArray(APP.expenses) ? APP.expenses : []); setUpdated(); }
+    function init(){ console.log('[expenses] page loaded'); renderFromApp(); }
+    function save(){
+      const payload={description:descriptionInput.value.trim(),amount:amountInput.value,category:categoryInput.value,paymentMethod:paymentInput.value,comment:commentInput.value.trim()};
+      const snapshot = APP.expenses.slice();
+      const optimisticItem = {
+        rowIndex: Date.now(),
+        date: new Date().toLocaleDateString('ru-RU'),
+        description: payload.description,
+        amount: Number(payload.amount) || 0,
+        category: payload.category,
+        paymentMethod: payload.paymentMethod,
+        comment: payload.comment,
+        expenseId: 'tmp-' + Date.now()
+      };
+      APP.updateExpenses([optimisticItem].concat(snapshot));
+      toast('Расход добавлен','success');
+      descriptionInput.value='';amountInput.value='';categoryInput.value='';paymentInput.value='';commentInput.value='';
+      google.script.run
+        .withSuccessHandler(res=>{
+          if(!res||!res.success){ APP.updateExpenses(snapshot); toast(res&&res.error?res.error:'Ошибка','error'); return; }
+          hostWindow.refreshAppData(false);
+        })
+        .withFailureHandler(err=>{
+          APP.updateExpenses(snapshot);
+          toast(err&&err.message?err.message:'Ошибка выполнения','error');
+        })
+        .webAddExpenseItem(payload)
+    }
+    document.getElementById('saveBtn').addEventListener('click',save); refreshBtn.addEventListener('click',()=>hostWindow.refreshAppData(true)); const unsubs=[APP.subscribe('expenses',renderFromApp),APP.subscribe('lastSync',setUpdated)]; window.__pageCleanup = () => { unsubs.forEach(unsub => unsub()); }; init();
+    })();
+  </script>
+</body>
+</html>

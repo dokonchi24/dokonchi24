@@ -1,0 +1,42 @@
+package com.possaas.sales;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record SaleResponse(
+    UUID id,
+    UUID accountId,
+    UUID storeId,
+    UUID cashierUserId,
+    SaleStatus status,
+    PaymentMethod paymentMethod,
+    BigDecimal paidAmount,
+    BigDecimal subtotal,
+    BigDecimal discountTotal,
+    BigDecimal total,
+    BigDecimal costTotal,
+    BigDecimal profit,
+    Instant createdAt,
+    List<SaleItemResponse> items
+) {
+
+  public static SaleResponse from(Sale sale) {
+    return new SaleResponse(
+        sale.getId(),
+        sale.getAccount().getId(),
+        sale.getStore().getId(),
+        sale.getCashierUserId(),
+        sale.getStatus(),
+        sale.getPaymentMethod(),
+        sale.getPaidAmount(),
+        sale.getSubtotal(),
+        sale.getDiscountTotal(),
+        sale.getTotal(),
+        sale.getCostTotal(),
+        sale.getProfit(),
+        sale.getCreatedAt(),
+        sale.getItems().stream().map(SaleItemResponse::from).toList());
+  }
+}
