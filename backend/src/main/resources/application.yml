@@ -14,6 +14,21 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  mail:
+    host: ${SMTP_HOST:smtp.gmail.com}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 server:
   port: ${PORT:8080}
@@ -21,6 +36,10 @@ server:
     include-message: always
 
 app:
+  password-reset:
+    email-enabled: ${PASSWORD_RESET_EMAIL_ENABLED:false}
+    from: ${PASSWORD_RESET_FROM:${SMTP_USERNAME:}}
+    public-base-url: ${APP_PUBLIC_URL:https://dokonchi24.uz}
   debt-reminders:
     sms-enabled: ${DEBT_SMS_REMINDERS_ENABLED:false}
     message-template: "${DEBT_SMS_TEMPLATE:Do'konchi24: %STORE% do'konida qarzingiz %AMOUNT% so'm. To'lov muddati: %DUE_DATE%. To'langan bo'lsa, xabarni e'tiborsiz qoldiring.}"

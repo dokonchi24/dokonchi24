@@ -69,6 +69,15 @@ public class ProductController {
     return productService.updateQuickAccess(accountId, storeId, productId, request);
   }
 
+  @PatchMapping("/{productId}/location")
+  public ProductResponse updateLocation(
+      @PathVariable UUID accountId,
+      @PathVariable UUID storeId,
+      @PathVariable UUID productId,
+      @Valid @RequestBody(required = false) UpdateProductLocationRequest request) {
+    return productService.updateLocation(accountId, storeId, productId, request);
+  }
+
   @PostMapping("/bulk")
   public ProductBulkResponse bulkCreate(
       @PathVariable UUID accountId,

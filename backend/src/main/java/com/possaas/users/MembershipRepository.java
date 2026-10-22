@@ -31,4 +31,6 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
   Optional<Membership> findByIdAndAccountId(UUID id, UUID accountId);
 
   long countByAccountId(UUID accountId);
+
+  long countByCreatedAtAfter(java.time.Instant moment);
 }

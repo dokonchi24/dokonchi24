@@ -15,6 +15,7 @@ public record ProductCatalogItemResponse(
     ProductUnit unit,
     BigDecimal purchasePrice,
     BigDecimal salePrice,
+    BigDecimal wholesalePrice,
     boolean active,
     boolean quickAccess,
     BigDecimal quantity,
@@ -23,10 +24,18 @@ public record ProductCatalogItemResponse(
     String fitment,
     String shelf,
     List<String> crossNumbers,
+    com.possaas.storage.StorageLocationResponse location,
     Instant createdAt,
     Instant updatedAt
 ) {
   public static ProductCatalogItemResponse from(Inventory inventory, List<String> crossNumbers) {
+    return from(inventory, crossNumbers, null);
+  }
+
+  public static ProductCatalogItemResponse from(
+      Inventory inventory,
+      List<String> crossNumbers,
+      com.possaas.storage.StorageLocationResponse location) {
     Product product = inventory.getProduct();
     return new ProductCatalogItemResponse(
         product.getId(),
@@ -37,6 +46,7 @@ public record ProductCatalogItemResponse(
         product.getUnit(),
         product.getPurchasePrice(),
         product.getSalePrice(),
+        product.getWholesalePrice(),
         product.isActive(),
         product.isQuickAccess(),
         inventory.getQuantity(),
@@ -45,6 +55,7 @@ public record ProductCatalogItemResponse(
         product.getFitment(),
         product.getShelf(),
         crossNumbers,
+        location,
         product.getCreatedAt(),
         product.getUpdatedAt());
   }

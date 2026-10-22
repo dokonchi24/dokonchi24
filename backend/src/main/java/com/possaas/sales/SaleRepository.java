@@ -16,6 +16,20 @@ import org.springframework.data.repository.query.Param;
 
 public interface SaleRepository extends JpaRepository<Sale, UUID> {
 
+  @Query(value = """
+      select coalesce(sum(s.total), 0) as revenue,
+        coalesce(sum(s.profit), 0) as profit,
+        count(case when s.status <> 'REFUND' then 1 end) as checks,
+        max(s.created_at) as lastSaleAt
+      from sales s
+      where s.account_id = :accountId
+        and s.status in ('COMPLETED', 'PARTIALLY_RETURNED', 'REFUND')
+        and s.created_at >= :from
+      """, nativeQuery = true)
+  com.possaas.platform.PlatformAccountMetricsProjection summarizePlatformAccount(
+      @Param("accountId") UUID accountId,
+      @Param("from") Instant from);
+
   @Query("""
       select distinct s
       from Sale s
@@ -80,16 +94,19 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       """)
   List<Sale> findWithItemsByIds(@Param("ids") List<UUID> ids);
 
+  /** Возвратные документы, отменяющие указанный чек. */
+  List<Sale> findByOriginalSaleIdAndStatus(UUID originalSaleId, SaleStatus status);
+
   @Query(value = """
       select
         coalesce(sum(s.total), 0) as revenue,
         coalesce(sum(s.cost_total), 0) as cost,
         coalesce(sum(s.profit), 0) as grossProfit,
-        count(*) as checks
+        count(case when s.status <> 'REFUND' then 1 end) as checks
       from sales s
       where s.account_id = :accountId
         and s.store_id = :storeId
-        and s.status = 'COMPLETED'
+        and s.status in ('COMPLETED', 'PARTIALLY_RETURNED', 'REFUND')
         and s.created_at >= :from
         and s.created_at <= :to
       """, nativeQuery = true)
@@ -105,7 +122,7 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       join si.sale s
       where s.account.id = :accountId
         and s.store.id = :storeId
-        and s.status = com.possaas.sales.SaleStatus.COMPLETED
+        and s.status in (com.possaas.sales.SaleStatus.COMPLETED, com.possaas.sales.SaleStatus.PARTIALLY_RETURNED, com.possaas.sales.SaleStatus.REFUND)
         and s.createdAt >= :from
         and s.createdAt <= :to
         and si.product.id in :productIds
@@ -131,7 +148,7 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       join si.sale s
       where s.account.id = :accountId
         and s.store.id = :storeId
-        and s.status = com.possaas.sales.SaleStatus.COMPLETED
+        and s.status in (com.possaas.sales.SaleStatus.COMPLETED, com.possaas.sales.SaleStatus.PARTIALLY_RETURNED, com.possaas.sales.SaleStatus.REFUND)
         and s.createdAt >= :from365
         and s.createdAt <= :to
       group by si.product.id
@@ -222,7 +239,7 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       join si.sale s
       where s.account.id = :accountId
         and s.store.id = :storeId
-        and s.status = com.possaas.sales.SaleStatus.COMPLETED
+        and s.status in (com.possaas.sales.SaleStatus.COMPLETED, com.possaas.sales.SaleStatus.PARTIALLY_RETURNED, com.possaas.sales.SaleStatus.REFUND)
         and s.createdAt >= :from
         and s.createdAt <= :to
       group by si.product.id, si.nameSnapshot

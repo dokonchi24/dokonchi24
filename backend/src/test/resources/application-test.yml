@@ -9,3 +9,14 @@ spring:
   jpa:
     hibernate:
       ddl-auto: create-drop
+    properties:
+      hibernate:
+        session_factory:
+          # Счётчик SQL для проверок на N+1 (см. CountingStatementInspector)
+          statement_inspector: com.possaas.support.CountingStatementInspector
+
+app:
+  # Фоновое понижение тарифа проверяется вызовом сервиса напрямую —
+  # cron не должен менять строки посреди теста.
+  subscription:
+    auto-downgrade: false

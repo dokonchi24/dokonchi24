@@ -5,12 +5,14 @@ import { useLang } from '@/components/providers/LangProvider';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { getLandingCopy } from '@/lib/landing-copy';
+import { daysUntil, formatDateOnly } from '@/lib/utils';
 
 export default function BillingPage() {
   const { session } = useAuth();
   const { t, lang } = useLang();
   const pricing = getLandingCopy(lang).pricing;
   const currentPlan = session?.plan ?? 'FREE';
+  const paidUntil = currentPlan === 'PRO' ? session?.paidUntil : null;
 
   const plans = [
     {
@@ -35,6 +37,18 @@ export default function BillingPage() {
           {t('billing.currentPlan')}: {currentPlan}
         </Badge>
       </div>
+
+      {paidUntil && (
+        <div className="max-w-3xl rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-700">
+          {{ uz: 'To‘langan muddat', ru: 'Оплачено до', en: 'Paid until' }[lang]}:{' '}
+          <b>{formatDateOnly(paidUntil)}</b>
+          <span className="ml-2 text-gray-400">
+            {daysUntil(paidUntil) < 0
+              ? { uz: 'muddat tugagan', ru: 'срок истёк', en: 'expired' }[lang]
+              : { uz: `${daysUntil(paidUntil)} kun qoldi`, ru: `осталось дней: ${daysUntil(paidUntil)}`, en: `${daysUntil(paidUntil)} days left` }[lang]}
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl">
         {plans.map(plan => {

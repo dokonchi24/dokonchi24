@@ -47,6 +47,16 @@ export function formatDateOnly(date: string | Date): string {
   return `${day}.${month}.${shifted.getUTCFullYear()}`;
 }
 
+/**
+ * Сколько дней осталось до даты (YYYY-MM-DD) по времени Ташкента.
+ * 0 — последний день, отрицательное — дата уже прошла.
+ */
+export function daysUntil(isoDate: string): number {
+  const today = new Date(Date.now() + TASHKENT_OFFSET_MS).toISOString().slice(0, 10);
+  const diffMs = Date.parse(`${isoDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`);
+  return Math.round(diffMs / 86_400_000);
+}
+
 export function shortId(id: string): string {
   return id.slice(0, 8).toUpperCase();
 }

@@ -6,6 +6,7 @@ import { useLang } from '@/components/providers/LangProvider';
 import { useNotice } from '@/components/layout/Notice';
 import { api } from '@/lib/api';
 import type { Sale } from '@/lib/types';
+import { ReturnItemsModal } from '@/components/sales/ReturnItemsModal';
 import { money, formatDate, shortId } from '@/lib/utils';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -31,6 +32,9 @@ export default function SalesPage() {
   const [from, setFrom] = useState(monthStartISO());
   const [to, setTo] = useState(todayISO());
   const [returning, setReturning] = useState<string | null>(null);
+  // Разбор чека по позициям — сценарий движка AUTO_PARTS; продуктовая касса возвращает чек целиком
+  const isParts = session?.storeEngine === 'AUTO_PARTS';
+  const [returnSale, setReturnSale] = useState<Sale | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -93,6 +97,8 @@ export default function SalesPage() {
 
   const statusBadge = (status: string) => {
     if (status === 'RETURNED') return <Badge variant="danger">{t('sales.returned')}</Badge>;
+    if (status === 'PARTIALLY_RETURNED') return <Badge variant="warning">{t('returns.partially')}</Badge>;
+    if (status === 'REFUND') return <Badge variant="danger">{t('returns.refundDoc')}</Badge>;
     return null;
   };
 
@@ -146,24 +152,39 @@ export default function SalesPage() {
               {sales.length === 0 ? (
                 <tr key="empty"><td colSpan={7} className="p-8 text-center text-gray-400">{t('sales.empty')}</td></tr>
               ) : sales.map(sale => (
-                <tr key={sale.id} className={`hover:bg-gray-50 ${sale.status === 'RETURNED' ? 'opacity-60' : ''}`}>
+                <tr key={sale.id} className={`hover:bg-gray-50 ${sale.status === 'RETURNED' ? 'opacity-60' : ''} ${sale.status === 'REFUND' ? 'bg-red-50/40' : ''}`}>
                   <td className="px-6 py-4 text-gray-600">{formatDate(sale.createdAt)}</td>
-                  <td className="px-6 py-4 font-mono text-sm text-gray-500">{shortId(sale.id)}</td>
-                  <td className={`px-4 py-3 text-right font-semibold ${sale.status === 'RETURNED' ? 'text-red-500 line-through' : 'text-gray-900'}`}>{money(sale.total)}</td>
+                  <td className="px-6 py-4 font-mono text-sm text-gray-500">
+                    {sale.status === 'REFUND' ? (
+                      <span className="text-red-600">
+                        {t('returns.refundDoc')} {t('returns.refundOf')} {shortId(sale.originalSaleId ?? sale.id)}
+                        {sale.returnReason && (
+                          <span className="ml-1 text-gray-400">· {t(`returns.${sale.returnReason}` as const)}</span>
+                        )}
+                      </span>
+                    ) : shortId(sale.id)}
+                  </td>
+                  <td className={`px-4 py-3 text-right font-semibold ${sale.status === 'RETURNED' ? 'text-red-500 line-through' : sale.status === 'REFUND' ? 'text-red-600' : 'text-gray-900'}`}>{money(sale.total)}</td>
                   <td className="px-6 py-4 text-right text-green-600 font-medium">{money(sale.profit)}</td>
                   <td className="px-6 py-4">{paymentBadge(sale.paymentMethod)}</td>
                   <td className="px-6 py-4">{statusBadge(sale.status)}</td>
                   <td className="px-6 py-4 text-right">
-                    {sale.status === 'COMPLETED' && (
-                      <Button
-                        size="sm"
-                        variant="danger"
-                        onClick={() => doReturn(sale.id)}
-                        disabled={returning === sale.id}
-                      >
-                        {returning === sale.id ? '...' : t('sales.return')}
-                      </Button>
-                    )}
+                    {isParts
+                      ? (sale.status === 'COMPLETED' || sale.status === 'PARTIALLY_RETURNED') && (
+                          <Button size="sm" variant="danger" onClick={() => setReturnSale(sale)}>
+                            {t('sales.return')}
+                          </Button>
+                        )
+                      : sale.status === 'COMPLETED' && (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => doReturn(sale.id)}
+                            disabled={returning === sale.id}
+                          >
+                            {returning === sale.id ? '...' : t('sales.return')}
+                          </Button>
+                        )}
                   </td>
                 </tr>
               ))}
@@ -171,7 +192,7 @@ export default function SalesPage() {
           </table>
         )}
         {!loading && total > PAGE_SIZE && (
-          <div className="flex items-center justify-between gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
+          <div className="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <span className="text-sm text-gray-500">
               {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total}
             </span>
@@ -193,6 +214,14 @@ export default function SalesPage() {
           </div>
         )}
       </div>
+
+      {returnSale && (
+        <ReturnItemsModal
+          sale={returnSale}
+          onClose={() => setReturnSale(null)}
+          onReturned={() => { void load(); }}
+        />
+      )}
     </div>
   );
 }

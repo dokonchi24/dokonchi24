@@ -3,6 +3,11 @@ import type {
   Store,
   Product,
   InventoryItem,
+  CustomerOrder,
+  CustomerOrderPage,
+  PartsSearchItem,
+  PriceTier,
+  ReturnReason,
   Sale,
   SalePage,
   Expense,
@@ -15,7 +20,18 @@ import type {
   PurchaseSuggestionPage,
   PurchaseAiAdvice,
   PlatformAccount,
+  PlatformAccountPage,
+  PlatformAccountDetails,
+  PlatformStats,
+  PlatformStore,
+  PlatformMember,
+  PlatformBillingRecord,
+  PlatformAuditPage,
+  PlatformSystemStatus,
   ProductCatalogPage,
+  StorageCellSelection,
+  StorageRack,
+  StorageRackPayload,
   AssistantChatResponse,
   AssistantHistoryMessage,
   AssistantUsageStatus,
@@ -24,6 +40,17 @@ import type {
   DebtSummary,
   GrowthOpportunityReport,
 } from './types';
+
+/** Ошибка запроса с кодом ответа — экранам нужен статус, а не только текст. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
 
 export function getApiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8080';
@@ -59,7 +86,16 @@ async function request<T>(
       }
     }
     const text = await res.text();
-    throw new Error(text || `HTTP ${res.status}`);
+    let message = text;
+    if (text) {
+      try {
+        const parsed = JSON.parse(text) as { message?: string; error?: string };
+        message = parsed.message || parsed.error || text;
+      } catch {
+        // The backend may deliberately return plain text.
+      }
+    }
+    throw new ApiError(message || `HTTP ${res.status}`, res.status);
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -89,6 +125,12 @@ export const api = {
     },
     googleLogin(credential: string): Promise<AuthResponse> {
       return request('/api/auth/google', { method: 'POST', body: { credential } });
+    },
+    forgotPassword(email: string, language: 'uz' | 'ru' | 'en'): Promise<{ accepted: boolean; message: string }> {
+      return request('/api/auth/forgot-password', { method: 'POST', body: { email, language } });
+    },
+    resetPassword(token: string, password: string): Promise<{ reset: boolean }> {
+      return request('/api/auth/reset-password', { method: 'POST', body: { token, password } });
     },
     health(): Promise<unknown> {
       return request('/actuator/health');
@@ -162,6 +204,9 @@ export const api = {
         fitment?: string;
         shelf?: string;
         crossNumbers?: string[];
+        rackId?: string | null;
+        level?: number | null;
+        cell?: number | null;
         quickAccess?: boolean;
       }
     ): Promise<Product> {
@@ -184,6 +229,9 @@ export const api = {
         fitment?: string;
         shelf?: string;
         crossNumbers?: string[];
+        rackId?: string | null;
+        level?: number | null;
+        cell?: number | null;
         quickAccess?: boolean;
       }
     ): Promise<Product> {
@@ -218,6 +266,46 @@ export const api = {
         token,
       });
     },
+    setLocation(
+      accountId: string,
+      storeId: string,
+      productId: string,
+      token: string,
+      location: StorageCellSelection | null
+    ): Promise<Product> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/products/${productId}/location`, {
+        method: 'PATCH',
+        body: location ?? { rackId: null },
+        token,
+      });
+    },
+  },
+
+  storageRacks: {
+    list(accountId: string, storeId: string, token: string): Promise<StorageRack[]> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/storage-racks`, { token });
+    },
+    create(accountId: string, storeId: string, token: string, payload: StorageRackPayload): Promise<StorageRack> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/storage-racks`, {
+        method: 'POST', body: payload, token,
+      });
+    },
+    update(
+      accountId: string,
+      storeId: string,
+      rackId: string,
+      token: string,
+      payload: StorageRackPayload
+    ): Promise<StorageRack> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/storage-racks/${rackId}`, {
+        method: 'PUT', body: payload, token,
+      });
+    },
+    archive(accountId: string, storeId: string, rackId: string, token: string): Promise<void> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/storage-racks/${rackId}`, {
+        method: 'DELETE', token,
+      });
+    },
   },
 
   inventory: {
@@ -230,6 +318,22 @@ export const api = {
     search(accountId: string, storeId: string, token: string, query: string, limit = 20): Promise<InventoryItem[]> {
       const params = new URLSearchParams({ query, limit: String(limit) });
       return request(`/api/accounts/${accountId}/stores/${storeId}/inventory/search?${params}`, { token });
+    },
+    /** Поиск детали по артикулу с типом совпадения (движок AUTO_PARTS). */
+    partsSearch(
+      accountId: string,
+      storeId: string,
+      token: string,
+      query: string,
+      limit = 30
+    ): Promise<PartsSearchItem[]> {
+      const params = new URLSearchParams({ query, limit: String(limit) });
+      return request(`/api/accounts/${accountId}/stores/${storeId}/inventory/parts-search?${params}`, { token });
+    },
+    /** Взаимозаменяемые детали того же магазина. */
+    analogs(accountId: string, storeId: string, token: string, productId: string): Promise<InventoryItem[]> {
+      const params = new URLSearchParams({ productId });
+      return request(`/api/accounts/${accountId}/stores/${storeId}/inventory/analogs?${params}`, { token });
     },
     set(
       accountId: string,
@@ -292,15 +396,96 @@ export const api = {
         customerId?: string;
         dueDate?: string;
         paidAmount?: number;
+        priceTier?: PriceTier;
       }
     ): Promise<Sale> {
       return request(`/api/accounts/${accountId}/stores/${storeId}/sales`, { method: 'POST', body: payload, token });
     },
-    returnSale(accountId: string, storeId: string, saleId: string, token: string): Promise<Sale> {
-      return request(`/api/accounts/${accountId}/stores/${storeId}/sales/${saleId}/return`, { method: 'POST', token });
+    /**
+     * Без payload — полный возврат; бэкенд пускает так только чек со статусом COMPLETED.
+     * С позициями — частичный возврат указанных количеств.
+     */
+    returnSale(
+      accountId: string,
+      storeId: string,
+      saleId: string,
+      token: string,
+      payload?: { items: Array<{ saleItemId: string; quantity: number }>; reason: ReturnReason }
+    ): Promise<Sale> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/sales/${saleId}/return`, {
+        method: 'POST',
+        body: payload,
+        token,
+      });
     },
     todayStats(accountId: string, storeId: string, token: string): Promise<MetricSummary> {
       return request(`/api/accounts/${accountId}/stores/${storeId}/analytics/today`, { token });
+    },
+  },
+
+  customerOrders: {
+    create(
+      accountId: string,
+      storeId: string,
+      token: string,
+      payload: {
+        customerId: string;
+        items: Array<{
+          productId?: string | null;
+          partNumberRaw?: string | null;
+          brand?: string | null;
+          name?: string | null;
+          quantity: number;
+          price: number;
+          purchasePrice?: number | null;
+        }>;
+        prepaidAmount?: number;
+        expectedDate?: string | null;
+        note?: string | null;
+      }
+    ): Promise<CustomerOrder> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/customer-orders`, {
+        method: 'POST', body: payload, token,
+      });
+    },
+    page(
+      accountId: string,
+      storeId: string,
+      token: string,
+      options: { status?: string; customerId?: string; page?: number; size?: number } = {}
+    ): Promise<CustomerOrderPage> {
+      const params = new URLSearchParams({
+        page: String(options.page ?? 0),
+        size: String(options.size ?? 50),
+      });
+      if (options.status) params.set('status', options.status);
+      if (options.customerId) params.set('customerId', options.customerId);
+      return request(`/api/accounts/${accountId}/stores/${storeId}/customer-orders/page?${params}`, { token });
+    },
+    get(accountId: string, storeId: string, token: string, orderId: string): Promise<CustomerOrder> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/customer-orders/${orderId}`, { token });
+    },
+    updateStatus(
+      accountId: string,
+      storeId: string,
+      token: string,
+      orderId: string,
+      status: string
+    ): Promise<CustomerOrder> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/customer-orders/${orderId}/status`, {
+        method: 'PATCH', body: { status }, token,
+      });
+    },
+    issue(
+      accountId: string,
+      storeId: string,
+      token: string,
+      orderId: string,
+      payload: { paymentMethod: PaymentMethod }
+    ): Promise<CustomerOrder> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/customer-orders/${orderId}/issue`, {
+        method: 'POST', body: payload, token,
+      });
     },
   },
 
@@ -463,11 +648,67 @@ export const api = {
   },
 
   platform: {
-    listAccounts(token: string): Promise<PlatformAccount[]> {
-      return request('/api/platform/accounts', { token });
+    stats(token: string): Promise<PlatformStats> {
+      return request('/api/platform/stats', { token });
     },
-    updatePlan(accountId: string, token: string, plan: 'FREE' | 'PRO'): Promise<PlatformAccount> {
-      return request(`/api/platform/accounts/${accountId}/plan`, { method: 'PATCH', body: { plan }, token });
+    listAccounts(token: string, options: { query?: string; plan?: string; status?: string; expiring?: boolean; page?: number; size?: number } = {}): Promise<PlatformAccountPage> {
+      const params = new URLSearchParams({
+        query: options.query ?? '', plan: options.plan ?? '', status: options.status ?? '',
+        expiring: String(options.expiring ?? false),
+        page: String(options.page ?? 0), size: String(options.size ?? 25),
+      });
+      return request(`/api/platform/accounts?${params}`, { token });
+    },
+    /** Присылается полное состояние подписки: paidUntil = null означает «бессрочно», а не «не менять». */
+    updatePlan(accountId: string, token: string, plan: 'FREE' | 'PRO', paidUntil: string | null): Promise<PlatformAccount> {
+      return request(`/api/platform/accounts/${accountId}/plan`, { method: 'PATCH', body: { plan, paidUntil }, token });
+    },
+    accountDetails(accountId: string, token: string): Promise<PlatformAccountDetails> {
+      return request(`/api/platform/accounts/${accountId}`, { token });
+    },
+    updateStatus(accountId: string, token: string, status: 'ACTIVE' | 'SUSPENDED'): Promise<PlatformAccount> {
+      return request(`/api/platform/accounts/${accountId}/status`, { method: 'PATCH', body: { status }, token });
+    },
+    updateAccount(accountId: string, token: string, body: { name: string; ownerName: string; ownerEmail: string; ownerPhone?: string }): Promise<PlatformAccount> {
+      return request(`/api/platform/accounts/${accountId}`, { method: 'PUT', body, token });
+    },
+    createStore(accountId: string, token: string, body: { name: string; address?: string; timezone?: string; engine: string; status?: string }): Promise<PlatformStore> {
+      return request(`/api/platform/accounts/${accountId}/stores`, { method: 'POST', body, token });
+    },
+    updateStore(accountId: string, storeId: string, token: string, body: { name: string; address?: string; timezone?: string; engine: string; status: string }): Promise<PlatformStore> {
+      return request(`/api/platform/accounts/${accountId}/stores/${storeId}`, { method: 'PUT', body, token });
+    },
+    updateNickname(accountId: string, storeId: string, token: string, nickname: string): Promise<PlatformStore> {
+      return request(`/api/platform/accounts/${accountId}/stores/${storeId}/nickname`, { method: 'PUT', body: { nickname }, token });
+    },
+    enterStore(accountId: string, storeId: string, token: string): Promise<void> {
+      return request(`/api/platform/accounts/${accountId}/stores/${storeId}/enter`, { method: 'POST', token });
+    },
+    createMember(accountId: string, token: string, body: { name: string; email: string; password?: string; role: string; storeId?: string | null }): Promise<PlatformMember> {
+      return request(`/api/platform/accounts/${accountId}/members`, { method: 'POST', body, token });
+    },
+    updateMember(accountId: string, membershipId: string, token: string, body: { name: string; email: string; phone?: string; role: string; storeId?: string | null; active: boolean }): Promise<PlatformMember> {
+      return request(`/api/platform/accounts/${accountId}/members/${membershipId}`, { method: 'PUT', body, token });
+    },
+    removeMember(accountId: string, membershipId: string, token: string): Promise<void> {
+      return request(`/api/platform/accounts/${accountId}/members/${membershipId}`, { method: 'DELETE', token });
+    },
+    transferOwnership(accountId: string, membershipId: string, token: string): Promise<PlatformMember> {
+      return request(`/api/platform/accounts/${accountId}/members/${membershipId}/transfer-ownership`, { method: 'POST', token });
+    },
+    sendPasswordReset(accountId: string, membershipId: string, token: string): Promise<{ accepted: boolean; message: string }> {
+      return request(`/api/platform/accounts/${accountId}/members/${membershipId}/password-reset`, { method: 'POST', token });
+    },
+    addBilling(accountId: string, token: string, body: { amount: number; currency?: string; status?: string; note?: string; paidAt?: string }): Promise<PlatformBillingRecord> {
+      return request(`/api/platform/accounts/${accountId}/billing`, { method: 'POST', body, token });
+    },
+    audit(token: string, page = 0, accountId?: string): Promise<PlatformAuditPage> {
+      const params = new URLSearchParams({ page: String(page), size: '50' });
+      if (accountId) params.set('accountId', accountId);
+      return request(`/api/platform/audit?${params}`, { token });
+    },
+    system(token: string): Promise<PlatformSystemStatus> {
+      return request('/api/platform/system', { token });
     },
   },
 };

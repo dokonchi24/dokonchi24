@@ -66,6 +66,16 @@ public class Sale {
   @Column(name = "paid_amount", nullable = false, precision = 14, scale = 2)
   private BigDecimal paidAmount = BigDecimal.ZERO;
 
+  /** Чек, который отменяет этот возвратный документ (null у обычной продажи). */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "original_sale_id")
+  private Sale originalSale;
+
+  /** Причина возврата — заполняется на возвратном чеке. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "return_reason", length = 32)
+  private ReturnReason returnReason;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -163,6 +173,22 @@ public class Sale {
 
   public void setPaidAmount(BigDecimal paidAmount) {
     this.paidAmount = paidAmount;
+  }
+
+  public Sale getOriginalSale() {
+    return originalSale;
+  }
+
+  public void setOriginalSale(Sale originalSale) {
+    this.originalSale = originalSale;
+  }
+
+  public ReturnReason getReturnReason() {
+    return returnReason;
+  }
+
+  public void setReturnReason(ReturnReason returnReason) {
+    this.returnReason = returnReason;
   }
 
   public Instant getCreatedAt() {

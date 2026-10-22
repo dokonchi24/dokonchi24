@@ -44,3 +44,72 @@ input, select, textarea, button {
   font-family: inherit;
   font-size: inherit;
 }
+
+/* ---------------------------------------------------------------------------
+   Профиль движка: акцент и плотность.
+   Акцент — переопределение переменных палитры Tailwind внутри поддерева
+   дашборда, поэтому ни один компонент не форкается. У GROCERY переопределений
+   нет вообще, то есть интерфейс продуктового магазина не меняется.
+   --------------------------------------------------------------------------- */
+
+/* Автозапчасти: тёплый графит вместо холодного slate — мастерская и склад.
+   Подменяется вся серая шкала, поэтому перекрашиваются все экраны сразу.
+   Контраст на карточке #f7f5f2: gray-900 16.4:1, gray-700 11.5:1, gray-600 8.6:1,
+   gray-500 5.7:1 — везде выше, чем у нынешнего slate. */
+[data-engine="AUTO_PARTS"] {
+  --color-gray-50:  #f2efea;
+  --color-gray-100: #e6e1da;
+  --color-gray-200: #cfc8bf;
+  --color-gray-300: #b3aba1;
+  --color-gray-400: #8a8178;
+  --color-gray-500: #67605a;
+  --color-gray-600: #4c4640;
+  --color-gray-700: #38332e;
+  --color-gray-800: #2a2622;
+  --color-gray-900: #1a1714;
+
+  /* Карточки не чисто белые: тёплая панель на графитовом поле */
+  --color-white: #f7f5f2;
+
+  /* Техничный шрифт с плотными цифрами; артикулы и суммы — Plex Mono */
+  font-family: var(--font-parts-sans), Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-parts-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Фон дашборда: тело страницы остаётся вне поддерева, красим корень сами */
+  background-color: var(--color-gray-100);
+}
+
+[data-engine="AUTO_PARTS"] {
+  --color-indigo-50:  #f1f7fa;
+  --color-indigo-100: #e0eef4;
+  --color-indigo-200: #bcdbe8;
+  --color-indigo-300: #8dc2d7;
+  --color-indigo-400: #3f9ab8;
+  --color-indigo-500: #1c7089;
+  --color-indigo-600: #116883;
+  --color-indigo-700: #0f5468;
+  --color-indigo-800: #124352;
+  --color-indigo-900: #123745;
+  --color-indigo-950: #0a2531;
+  --color-violet-100: #dcecf3;
+  --color-violet-600: #116883;
+  /* Боковая панель: тёмный графит, акценты на ней — петролевые */
+  --engine-bar: #1c1a18;
+}
+
+/* Плотность: у compact-движков таблицы плотнее, цифры моноширинные.
+   Селектор на две сущности перебивает утилиты Tailwind, поэтому это вариант
+   общих таблиц, а не отдельный компонент. */
+[data-density="compact"] table th,
+[data-density="compact"] table td {
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-density="compact"] table {
+  font-size: 0.875rem;
+  line-height: 1.35;
+}

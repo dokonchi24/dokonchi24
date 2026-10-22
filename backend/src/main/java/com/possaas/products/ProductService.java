@@ -24,18 +24,24 @@ public class ProductService {
   private final StoreRepository storeRepository;
   private final InventoryRepository inventoryRepository;
   private final PartNumberRepository partNumberRepository;
+  private final com.possaas.storage.StorageRackService storageRackService;
+  private final com.possaas.storage.StorageLocationLookup locationLookup;
 
   public ProductService(
       AccountRepository accountRepository,
       ProductRepository productRepository,
       StoreRepository storeRepository,
       InventoryRepository inventoryRepository,
-      PartNumberRepository partNumberRepository) {
+      PartNumberRepository partNumberRepository,
+      com.possaas.storage.StorageRackService storageRackService,
+      com.possaas.storage.StorageLocationLookup locationLookup) {
     this.accountRepository = accountRepository;
     this.productRepository = productRepository;
     this.storeRepository = storeRepository;
     this.inventoryRepository = inventoryRepository;
     this.partNumberRepository = partNumberRepository;
+    this.storageRackService = storageRackService;
+    this.locationLookup = locationLookup;
   }
 
   @Transactional(readOnly = true)
@@ -44,8 +50,13 @@ public class ProductService {
     List<Product> products =
         productRepository.findByAccountIdAndStoreIdAndActiveTrueOrderByName(accountId, storeId);
     java.util.Map<UUID, List<String>> crossByProduct = crossNumbersFor(products);
+    java.util.Map<UUID, com.possaas.storage.StorageLocationResponse> locations =
+        locationLookup.forProducts(accountId, storeId, products);
     return products.stream()
-        .map(p -> ProductResponse.from(p, crossByProduct.getOrDefault(p.getId(), List.of())))
+        .map(p -> ProductResponse.from(
+            p,
+            crossByProduct.getOrDefault(p.getId(), List.of()),
+            locations.get(p.getId())))
         .toList();
   }
 
@@ -84,7 +95,7 @@ public class ProductService {
     inventory.setQuantity(BigDecimal.ZERO);
     inventoryRepository.save(inventory);
     List<String> crosses = replaceCrossNumbers(saved, request.crossNumbers());
-    return ProductResponse.from(saved, crosses);
+    return ProductResponse.from(saved, crosses, locationOf(saved));
   }
 
   @Transactional
@@ -103,7 +114,7 @@ public class ProductService {
 
     apply(product, request, barcode);
     List<String> crosses = replaceCrossNumbers(product, request.crossNumbers());
-    return ProductResponse.from(product, crosses);
+    return ProductResponse.from(product, crosses, locationOf(product));
   }
 
   @Transactional
@@ -225,7 +236,48 @@ public class ProductService {
     List<String> crosses = partNumberRepository.findByProductId(productId).stream()
         .map(PartNumber::getNumberRaw)
         .toList();
-    return ProductResponse.from(product, crosses);
+    return ProductResponse.from(product, crosses, locationOf(product));
+  }
+
+  /**
+   * Адрес хранения назначается прямо с кассы, поэтому это отдельный маленький эндпоинт,
+   * а не полное обновление товара. Пустое тело или rackId = null очищает адрес.
+   */
+  @Transactional
+  public ProductResponse updateLocation(
+      UUID accountId,
+      UUID storeId,
+      UUID productId,
+      UpdateProductLocationRequest request) {
+    Product product = productRepository.findByIdAndAccountIdAndStoreId(productId, accountId, storeId)
+        .filter(Product::isActive)
+        .orElseThrow(() -> notFound("Product not found"));
+
+    UUID rackId = request == null ? null : request.rackId();
+    if (rackId == null) {
+      product.setLocation(null, null, null);
+      return ProductResponse.from(product, crossNumbersOf(productId));
+    }
+    com.possaas.storage.StorageRack rack =
+        storageRackService.requireRackForLocation(accountId, storeId, rackId, request.level(), request.cell());
+    product.setLocation(rack.getId(), request.level(), request.cell());
+    return ProductResponse.from(
+        product,
+        crossNumbersOf(productId),
+        com.possaas.storage.StorageLocationResponse.of(rack, product.getLevel(), product.getCell()));
+  }
+
+  private com.possaas.storage.StorageLocationResponse locationOf(Product product) {
+    return locationLookup.forProducts(
+        product.getAccount().getId(),
+        product.getStore().getId(),
+        List.of(product)).get(product.getId());
+  }
+
+  private List<String> crossNumbersOf(UUID productId) {
+    return partNumberRepository.findByProductId(productId).stream()
+        .map(PartNumber::getNumberRaw)
+        .toList();
   }
 
   @Transactional(readOnly = true)
@@ -254,10 +306,13 @@ public class ProductService {
 
     List<Product> products = result.getContent().stream().map(Inventory::getProduct).toList();
     java.util.Map<UUID, List<String>> crossByProduct = crossNumbersFor(products);
+    java.util.Map<UUID, com.possaas.storage.StorageLocationResponse> locations =
+        locationLookup.forProducts(accountId, storeId, products);
     List<ProductCatalogItemResponse> items = result.getContent().stream()
         .map(inventory -> ProductCatalogItemResponse.from(
             inventory,
-            crossByProduct.getOrDefault(inventory.getProduct().getId(), List.of())))
+            crossByProduct.getOrDefault(inventory.getProduct().getId(), List.of()),
+            locations.get(inventory.getProduct().getId())))
         .toList();
     return new ProductCatalogPageResponse(
         items,
@@ -279,10 +334,22 @@ public class ProductService {
     product.setUnit(request.unit());
     product.setPurchasePrice(request.purchasePrice());
     product.setSalePrice(request.salePrice());
+    product.setWholesalePrice(request.wholesalePrice());
     product.setBrand(trimToNull(request.brand()));
     product.setPartNumber(trimToNull(request.partNumber()));
     product.setFitment(trimToNull(request.fitment()));
     product.setShelf(trimToNull(request.shelf()));
+    if (request.rackId() == null) {
+      product.setLocation(null, null, null);
+    } else {
+      com.possaas.storage.StorageRack rack = storageRackService.requireRackForLocation(
+          product.getAccount().getId(),
+          product.getStore().getId(),
+          request.rackId(),
+          request.level(),
+          request.cell());
+      product.setLocation(rack.getId(), request.level(), request.cell());
+    }
     if (barcode == null) {
       product.setQuickAccess(true);
     } else if (request.quickAccess() != null) {

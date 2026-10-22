@@ -68,6 +68,7 @@ export default function RegisterPage() {
         email: auth.email,
         name: auth.name,
         plan: auth.plan ?? 'FREE',
+        paidUntil: auth.paidUntil,
         storeLocked: auth.storeLocked,
       };
       login(session);

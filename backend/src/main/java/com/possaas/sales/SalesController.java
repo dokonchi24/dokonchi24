@@ -61,7 +61,8 @@ public class SalesController {
   public SaleResponse returnSale(
       @PathVariable UUID accountId,
       @PathVariable UUID storeId,
-      @PathVariable UUID saleId) {
-    return salesService.returnSale(accountId, storeId, saleId);
+      @PathVariable UUID saleId,
+      @Valid @RequestBody(required = false) ReturnSaleRequest request) {
+    return salesService.returnSale(accountId, storeId, saleId, request);
   }
 }

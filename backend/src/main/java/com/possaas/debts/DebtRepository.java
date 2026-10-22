@@ -20,6 +20,19 @@ public interface DebtRepository extends JpaRepository<Debt, UUID> {
   @EntityGraph(attributePaths = {"account", "customer", "store"})
   List<Debt> findByStatus(DebtStatus status);
 
+  /** Непогашенный остаток по всем долгам клиента в аккаунте — под проверку лимита долга. */
+  @Query("""
+      select coalesce(sum(d.principalAmount - d.paidAmount), 0)
+      from Debt d
+      where d.account.id = :accountId
+        and d.customer.id = :customerId
+        and d.status = :status
+      """)
+  java.math.BigDecimal sumOutstandingByCustomer(
+      @Param("accountId") UUID accountId,
+      @Param("customerId") UUID customerId,
+      @Param("status") DebtStatus status);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""
       select d from Debt d

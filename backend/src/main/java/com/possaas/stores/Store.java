@@ -41,6 +41,9 @@ public class Store {
   @Column(nullable = false, length = 32)
   private StoreEngine engine = StoreEngine.GROCERY;
 
+  @Column(nullable = false, length = 32)
+  private String status = "ACTIVE";
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -91,6 +94,14 @@ public class Store {
 
   public void setEngine(StoreEngine engine) {
     this.engine = engine;
+  }
+
+  public String getStatus() {
+    return status;
+  }
+
+  public void setStatus(String status) {
+    this.status = status;
   }
 
   public Instant getCreatedAt() {

@@ -10,6 +10,7 @@ public record AuthPrincipal(
     UserRole role,
     String email,
     boolean platformAdmin,
+    int authVersion,
     // Non-null only for memberships pinned to one store (e.g. a cashier).
     // Null means the role may operate on any store within the account.
     UUID assignedStoreId

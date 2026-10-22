@@ -16,6 +16,8 @@ public record CompleteSaleRequest(
     @NotEmpty List<@Valid CompleteSaleItemRequest> items,
     UUID customerId,
     LocalDate dueDate,
-    @DecimalMin("0.00") BigDecimal paidAmount
+    @DecimalMin("0.00") BigDecimal paidAmount,
+    /** null = RETAIL: продуктовая касса тариф не передаёт. */
+    PriceTier priceTier
 ) {
 }

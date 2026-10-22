@@ -6,11 +6,14 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useNotice } from '@/components/layout/Notice';
 import type { Session } from '@/lib/types';
 import { useLang } from '@/components/providers/LangProvider';
+import { savePlatformSession } from '@/lib/auth';
+import { useRouter } from 'next/navigation';
 
 export function GoogleButton() {
   const { login } = useAuth();
   const { show } = useNotice();
   const { lang, t } = useLang();
+  const router = useRouter();
 
   return (
     <div className="w-full flex justify-center">
@@ -19,6 +22,11 @@ export function GoogleButton() {
           if (!credentialResponse.credential) return;
           try {
             const auth = await api.auth.googleLogin(credentialResponse.credential);
+            if (auth.platformAdmin) {
+              savePlatformSession({ token: auth.token, userId: auth.userId, email: auth.email, name: auth.name });
+              router.push('/platform');
+              return;
+            }
             const session: Session = {
               token: auth.token,
               userId: auth.userId,
@@ -31,6 +39,7 @@ export function GoogleButton() {
               email: auth.email,
               name: auth.name,
               plan: auth.plan ?? 'FREE',
+              paidUntil: auth.paidUntil,
               storeLocked: auth.storeLocked,
             };
             if (auth.newAccount) {

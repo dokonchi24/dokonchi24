@@ -16,6 +16,9 @@ import org.springframework.data.domain.Pageable;
 
 public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
 
+  @Query("select coalesce(sum(i.quantity), 0) from Inventory i where i.account.id = :accountId")
+  BigDecimal sumQuantityByAccountId(@Param("accountId") UUID accountId);
+
   @Query("""
       select i
       from Inventory i
@@ -199,4 +202,95 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
       @Param("accountId") UUID accountId,
       @Param("storeId") UUID storeId,
       @Param("threshold") BigDecimal threshold);
+
+  // ---- движок AUTO_PARTS: поиск по артикулу и аналоги ----
+
+  /** Точное совпадение по нормализованному артикулу самого товара. */
+  @Query("""
+      select i
+      from Inventory i
+      join fetch i.product p
+      where i.account.id = :accountId
+        and i.store.id = :storeId
+        and p.active = true
+        and p.partNumberNorm = :normalized
+      order by p.name
+      """)
+  List<Inventory> findByExactPartNumberNorm(
+      @Param("accountId") UUID accountId,
+      @Param("storeId") UUID storeId,
+      @Param("normalized") String normalized,
+      Pageable pageable);
+
+  /** Точное совпадение по нормализованному кросс-номеру (аналогу). */
+  @Query("""
+      select i
+      from Inventory i
+      join fetch i.product p
+      where i.account.id = :accountId
+        and i.store.id = :storeId
+        and p.active = true
+        and exists (
+          select pn.id from PartNumber pn
+          where pn.product = p and pn.numberNorm = :normalized
+        )
+      order by p.name
+      """)
+  List<Inventory> findByCrossNumberNorm(
+      @Param("accountId") UUID accountId,
+      @Param("storeId") UUID storeId,
+      @Param("normalized") String normalized,
+      Pageable pageable);
+
+  /** Свободный текстовый поиск по названию, бренду, артикулу и применимости. */
+  @Query("""
+      select i
+      from Inventory i
+      join fetch i.product p
+      where i.account.id = :accountId
+        and i.store.id = :storeId
+        and p.active = true
+        and (
+          lower(p.name) like lower(concat('%', :query, '%'))
+          or lower(coalesce(p.brand, '')) like lower(concat('%', :query, '%'))
+          or lower(coalesce(p.partNumber, '')) like lower(concat('%', :query, '%'))
+          or lower(coalesce(p.fitment, '')) like lower(concat('%', :query, '%'))
+          or (:normalized <> '' and coalesce(p.partNumberNorm, '') like concat('%', :normalized, '%'))
+          or (:normalized <> '' and exists (
+            select pn.id from PartNumber pn
+            where pn.product = p and pn.numberNorm like concat('%', :normalized, '%')
+          ))
+        )
+      order by p.name
+      """)
+  List<Inventory> searchPartsText(
+      @Param("accountId") UUID accountId,
+      @Param("storeId") UUID storeId,
+      @Param("query") String query,
+      @Param("normalized") String normalized,
+      Pageable pageable);
+
+  /** Аналоги: активные товары того же магазина с общим нормализованным номером. */
+  @Query("""
+      select i
+      from Inventory i
+      join fetch i.product p
+      where i.account.id = :accountId
+        and i.store.id = :storeId
+        and p.active = true
+        and p.id <> :excludeProductId
+        and (
+          p.partNumberNorm in :norms
+          or exists (
+            select pn.id from PartNumber pn
+            where pn.product = p and pn.numberNorm in :norms
+          )
+        )
+      order by p.name
+      """)
+  List<Inventory> findAnalogs(
+      @Param("accountId") UUID accountId,
+      @Param("storeId") UUID storeId,
+      @Param("excludeProductId") UUID excludeProductId,
+      @Param("norms") java.util.Collection<String> norms);
 }

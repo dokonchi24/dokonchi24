@@ -12,12 +12,16 @@ public record ProductRequest(
     @NotNull ProductUnit unit,
     @NotNull @DecimalMin("0.00") BigDecimal purchasePrice,
     @NotNull @DecimalMin("0.00") BigDecimal salePrice,
+    @DecimalMin("0.00") BigDecimal wholesalePrice,
     // ---- движок AUTO_PARTS (опционально) ----
     String brand,
     String partNumber,
     String fitment,
     String shelf,
     List<String> crossNumbers,
+    java.util.UUID rackId,
+    Short level,
+    Short cell,
     Boolean quickAccess
 ) {
 }

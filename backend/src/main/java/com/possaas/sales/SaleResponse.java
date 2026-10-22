@@ -18,6 +18,8 @@ public record SaleResponse(
     BigDecimal total,
     BigDecimal costTotal,
     BigDecimal profit,
+    UUID originalSaleId,
+    ReturnReason returnReason,
     Instant createdAt,
     List<SaleItemResponse> items
 ) {
@@ -36,6 +38,8 @@ public record SaleResponse(
         sale.getTotal(),
         sale.getCostTotal(),
         sale.getProfit(),
+        sale.getOriginalSale() == null ? null : sale.getOriginalSale().getId(),
+        sale.getReturnReason(),
         sale.getCreatedAt(),
         sale.getItems().stream().map(SaleItemResponse::from).toList());
   }

@@ -1,7 +1,9 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
 import { type Lang, type TranslationKey, DEFAULT_LANG, getT, getSavedLang, LANG_KEY } from '@/lib/i18n';
+import { useOptionalSession } from '@/components/providers/AuthProvider';
+import { engineProfile } from '@/lib/engines';
 
 interface LangContextValue {
   lang: Lang;
@@ -42,8 +44,19 @@ export function LangProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * t() сначала смотрит в термины движка, потом падает в общий словарь.
+ * У движка без переопределений (GROCERY) возвращается ровно та же функция, что и раньше.
+ */
 export function useLang() {
   const ctx = useContext(LangContext);
   if (!ctx) throw new Error('useLang must be used within LangProvider');
-  return ctx;
+  const session = useOptionalSession();
+  const terms = engineProfile(session?.storeEngine).terms[ctx.lang];
+  const base = ctx.t;
+  const t = useMemo(
+    () => (terms ? (key: TranslationKey): string => terms[key] ?? base(key) : base),
+    [terms, base]
+  );
+  return terms ? { ...ctx, t } : ctx;
 }

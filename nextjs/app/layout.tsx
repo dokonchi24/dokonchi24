@@ -1,10 +1,29 @@
 import type { Metadata } from 'next';
+import { IBM_Plex_Mono, IBM_Plex_Sans } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { LangProvider } from '@/components/providers/LangProvider';
 import { NoticeProvider } from '@/components/layout/Notice';
 import { GoogleProvider } from '@/components/providers/GoogleProvider';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from '@/lib/site';
+
+// Шрифты движка AUTO_PARTS. preload: false — продуктовому магазину они не нужны,
+// файлы тянутся только там, где на переменную реально ссылается font-family.
+const partsSans = IBM_Plex_Sans({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-parts-sans',
+});
+
+const partsMono = IBM_Plex_Mono({
+  subsets: ['latin', 'cyrillic'],
+  weight: ['400', '500', '600'],
+  display: 'swap',
+  preload: false,
+  variable: '--font-parts-mono',
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -38,7 +57,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="uz">
-      <body className="bg-gray-50 antialiased">
+      <body className={`${partsSans.variable} ${partsMono.variable} bg-gray-50 antialiased`}>
         <GoogleProvider>
           <LangProvider>
             <AuthProvider>

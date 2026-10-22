@@ -325,11 +325,11 @@ export default function AnalyticsPage() {
               </table>
 
               {loadedLs > LOW_STOCK_PAGE_SIZE && (
-                <div className="flex items-center justify-between px-5 py-3 border-t border-gray-100 bg-gray-50">
+                <div className="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                   <span className="text-sm text-gray-400">
                     {(curLsPage - 1) * LOW_STOCK_PAGE_SIZE + 1}–{Math.min(curLsPage * LOW_STOCK_PAGE_SIZE, loadedLs)} / {loadedLs}
                   </span>
-                  <div className="flex gap-1">
+                  <div className="flex max-w-full gap-1 overflow-x-auto">
                     <button
                       onClick={() => setLowStockPage(p => Math.max(1, p - 1))}
                       disabled={curLsPage === 1}

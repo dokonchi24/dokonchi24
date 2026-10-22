@@ -43,6 +43,7 @@ public class AuthTokenService {
       payload.put("role", principal.role() == null ? null : principal.role().name());
       payload.put("email", principal.email());
       payload.put("platformAdmin", principal.platformAdmin());
+      payload.put("authVersion", principal.authVersion());
       payload.put("assignedStoreId", principal.assignedStoreId() == null ? null : principal.assignedStoreId().toString());
       // payload.put("phone", principal.phone());  // SMS flow
       payload.put("exp", Instant.now().plusSeconds(ttlSeconds).getEpochSecond());
@@ -78,6 +79,7 @@ public class AuthTokenService {
       UUID storeId = payload.get("storeId") == null ? null : UUID.fromString(String.valueOf(payload.get("storeId")));
       UserRole role = payload.get("role") == null ? null : UserRole.valueOf(String.valueOf(payload.get("role")));
       boolean platformAdmin = Boolean.TRUE.equals(payload.get("platformAdmin"));
+      int authVersion = payload.get("authVersion") instanceof Number number ? number.intValue() : 0;
       UUID assignedStoreId = payload.get("assignedStoreId") == null
           ? null : UUID.fromString(String.valueOf(payload.get("assignedStoreId")));
       return Optional.of(new AuthPrincipal(
@@ -87,6 +89,7 @@ public class AuthTokenService {
           role,
           String.valueOf(payload.get("email")),
           platformAdmin,
+          authVersion,
           assignedStoreId));
     } catch (Exception e) {
       return Optional.empty();

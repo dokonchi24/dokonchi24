@@ -5,13 +5,27 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useLang } from '@/components/providers/LangProvider';
 import { useNotice } from '@/components/layout/Notice';
 import { api } from '@/lib/api';
-import type { Store, Member } from '@/lib/types';
+import type { Store, Member, StorageRack } from '@/lib/types';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { isOwnerOrManager } from '@/lib/auth';
+import { RackGrid } from '@/components/storage/RackCellPicker';
+
+interface RackForm {
+  code: string;
+  name: string;
+  levels: string;
+  cells: string;
+  color: string;
+  sortOrder: string;
+}
+
+const emptyRackForm: RackForm = {
+  code: '', name: '', levels: '5', cells: '6', color: '#116883', sortOrder: '0',
+};
 
 export default function SettingsPage() {
   const { session, updateStore } = useAuth();
@@ -20,6 +34,7 @@ export default function SettingsPage() {
 
   const [stores, setStores] = useState<Store[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
+  const [racks, setRacks] = useState<StorageRack[]>([]);
 
   const [storeModal, setStoreModal] = useState(false);
   const [storeName, setStoreName] = useState('');
@@ -28,21 +43,31 @@ export default function SettingsPage() {
   const [memberModal, setMemberModal] = useState(false);
   const [memberForm, setMemberForm] = useState({ name: '', email: '', password: '', role: 'CASHIER', storeId: '' });
 
+  const [rackModal, setRackModal] = useState(false);
+  const [rackEditId, setRackEditId] = useState<string | null>(null);
+  const [rackForm, setRackForm] = useState<RackForm>(emptyRackForm);
+  const [rackSaving, setRackSaving] = useState(false);
+
   const canManage = isOwnerOrManager(session);
+  const isParts = session?.storeEngine === 'AUTO_PARTS';
 
   const load = useCallback(async () => {
     if (!session?.accountId) return;
     try {
-      const [s, m] = await Promise.all([
+      const [s, m, storage] = await Promise.all([
         api.stores.list(session.accountId, session.token),
         canManage ? api.members.list(session.accountId, session.token) : Promise.resolve([]),
+        isParts && session.storeId
+          ? api.storageRacks.list(session.accountId, session.storeId, session.token)
+          : Promise.resolve([]),
       ]);
       setStores(s);
       setMembers(m);
+      setRacks(storage);
     } catch (err) {
       show((err as Error).message, 'error');
     }
-  }, [session, show, canManage]);
+  }, [session, show, canManage, isParts]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void load(); }, 0);
@@ -98,6 +123,70 @@ export default function SettingsPage() {
     }
   }
 
+  function openAddRack() {
+    setRackEditId(null);
+    setRackForm({ ...emptyRackForm, sortOrder: String(racks.length) });
+    setRackModal(true);
+  }
+
+  function openEditRack(rack: StorageRack) {
+    setRackEditId(rack.id);
+    setRackForm({
+      code: rack.code,
+      name: rack.name ?? '',
+      levels: String(rack.levels),
+      cells: String(rack.cells),
+      color: rack.color ?? '#116883',
+      sortOrder: String(rack.sortOrder),
+    });
+    setRackModal(true);
+  }
+
+  async function saveRack() {
+    if (!session?.accountId || !session.storeId) return;
+    const levels = Number(rackForm.levels);
+    const cells = Number(rackForm.cells);
+    if (!rackForm.code.trim() || !Number.isInteger(levels) || levels < 1 || levels > 20 || !Number.isInteger(cells) || cells < 1 || cells > 20) {
+      show(t('storage.rackRequired'), 'warning');
+      return;
+    }
+    setRackSaving(true);
+    try {
+      const payload = {
+        code: rackForm.code.trim(),
+        name: rackForm.name.trim() || null,
+        levels,
+        cells,
+        color: rackForm.color || null,
+        sortOrder: Number.parseInt(rackForm.sortOrder, 10) || 0,
+      };
+      if (rackEditId) {
+        const updated = await api.storageRacks.update(session.accountId, session.storeId, rackEditId, session.token, payload);
+        setRacks(current => current.map(rack => rack.id === updated.id ? updated : rack));
+      } else {
+        const created = await api.storageRacks.create(session.accountId, session.storeId, session.token, payload);
+        setRacks(current => [...current, created].sort((a, b) => a.sortOrder - b.sortOrder || a.code.localeCompare(b.code)));
+      }
+      show(t('common.success'), 'success');
+      setRackModal(false);
+    } catch (err) {
+      show((err as Error).message, 'error');
+    } finally {
+      setRackSaving(false);
+    }
+  }
+
+  async function archiveRack(rack: StorageRack) {
+    if (!session?.accountId || !session.storeId || !confirm(t('storage.archiveConfirm'))) return;
+    try {
+      await api.storageRacks.archive(session.accountId, session.storeId, rack.id, session.token);
+      setRacks(current => current.filter(item => item.id !== rack.id));
+      show(t('common.success'), 'success');
+    } catch (err) {
+      show((err as Error).message, 'error');
+    }
+  }
+
   const roleOptions = [
     { value: 'CASHIER', label: t('settings.cashier') },
     { value: 'MANAGER', label: t('settings.manager') },
@@ -129,7 +218,7 @@ export default function SettingsPage() {
             <div
               key={store.id}
               className={`bg-white rounded-xl border p-4 transition-colors ${session?.storeLocked ? '' : 'cursor-pointer'} ${session?.storeId === store.id ? 'border-indigo-500 ring-1 ring-indigo-300' : 'border-gray-200 hover:border-gray-300'}`}
-              onClick={session?.storeLocked ? undefined : () => updateStore(store.id, store.name)}
+              onClick={session?.storeLocked ? undefined : () => updateStore(store.id, store.name, store.engine)}
             >
               <div className="font-medium text-gray-900">{store.name}</div>
               {store.address && <div className="text-sm text-gray-500 mt-0.5">{store.address}</div>}
@@ -140,6 +229,44 @@ export default function SettingsPage() {
           ))}
         </div>
       </section>
+
+      {/* Storage racks — only for auto-parts stores */}
+      {isParts && canManage && (
+        <section>
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-base font-medium text-gray-700">{t('storage.racksTitle')}</h2>
+              <p className="mt-0.5 text-sm text-gray-400">{t('storage.racksHint')}</p>
+            </div>
+            <Button size="sm" onClick={openAddRack}>{t('storage.addRack')}</Button>
+          </div>
+          {racks.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50 px-5 py-8 text-center text-sm text-amber-700">
+              {t('storage.emptyRacks')}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {racks.map(rack => (
+                <div key={rack.id} className="flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4">
+                  <RackGrid rack={rack} compact />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: rack.color ?? '#116883' }} />
+                      <b className="font-mono text-lg text-gray-900">{rack.code}</b>
+                    </div>
+                    <div className="truncate text-sm text-gray-500">{rack.name ?? '—'}</div>
+                    <div className="mt-1 text-xs text-gray-400">{rack.levels} × {rack.cells}</div>
+                    <div className="mt-2 flex gap-3 text-xs">
+                      <button type="button" onClick={() => openEditRack(rack)} className="text-indigo-600 hover:underline">{t('common.edit')}</button>
+                      <button type="button" onClick={() => void archiveRack(rack)} className="text-red-500 hover:underline">{t('common.delete')}</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Members */}
       {canManage && (
@@ -191,6 +318,49 @@ export default function SettingsPage() {
           <div className="flex gap-3 pt-2">
             <Button onClick={saveStore} className="flex-1">{t('common.save')}</Button>
             <Button variant="secondary" onClick={() => setStoreModal(false)} className="flex-1">{t('common.cancel')}</Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Add/edit storage rack */}
+      <Modal
+        open={rackModal}
+        onClose={() => { if (!rackSaving) setRackModal(false); }}
+        title={rackEditId ? t('storage.editRack') : t('storage.addRack')}
+        size="lg"
+      >
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,1fr)]">
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input label={t('storage.rackCode')} maxLength={16} value={rackForm.code} onChange={event => setRackForm(form => ({ ...form, code: event.target.value }))} autoFocus />
+              <Input label={t('storage.rackName')} maxLength={64} value={rackForm.name} onChange={event => setRackForm(form => ({ ...form, name: event.target.value }))} placeholder="У окна" />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input label={t('storage.levels')} type="number" min="1" max="20" value={rackForm.levels} onChange={event => setRackForm(form => ({ ...form, levels: event.target.value }))} />
+              <Input label={t('storage.cells')} type="number" min="1" max="20" value={rackForm.cells} onChange={event => setRackForm(form => ({ ...form, cells: event.target.value }))} />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Input label={t('storage.color')} type="color" value={rackForm.color} onChange={event => setRackForm(form => ({ ...form, color: event.target.value }))} className="h-[46px] p-1" />
+              <Input label={t('storage.sortOrder')} type="number" value={rackForm.sortOrder} onChange={event => setRackForm(form => ({ ...form, sortOrder: event.target.value }))} />
+            </div>
+            <div className="flex gap-3 pt-2">
+              <Button onClick={() => void saveRack()} disabled={rackSaving} className="flex-1">{rackSaving ? t('common.loading') : t('common.save')}</Button>
+              <Button variant="secondary" onClick={() => setRackModal(false)} disabled={rackSaving} className="flex-1">{t('common.cancel')}</Button>
+            </div>
+          </div>
+          <div className="min-w-0 rounded-xl bg-gray-50 p-4">
+            <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-400">{t('storage.livePreview')}</div>
+            <RackGrid
+              rack={{
+                id: rackEditId ?? 'preview',
+                code: rackForm.code.trim() || 'A',
+                name: rackForm.name.trim() || null,
+                levels: Math.min(20, Math.max(1, Number.parseInt(rackForm.levels, 10) || 1)),
+                cells: Math.min(20, Math.max(1, Number.parseInt(rackForm.cells, 10) || 1)),
+                color: rackForm.color,
+              }}
+              selected={{ level: 1, cell: 1 }}
+            />
           </div>
         </div>
       </Modal>

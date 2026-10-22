@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
   private final AuthService authService;
+  private final PasswordResetService passwordResetService;
 
-  public AuthController(AuthService authService) {
+  public AuthController(AuthService authService, PasswordResetService passwordResetService) {
     this.authService = authService;
+    this.passwordResetService = passwordResetService;
   }
 
   // SMS/OTP: отключено — раскомментировать когда Eskiz аккаунт будет одобрен
@@ -38,5 +40,17 @@ public class AuthController {
   @PostMapping("/google")
   public AuthResponse googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
     return authService.googleAuth(request);
+  }
+
+  @PostMapping("/forgot-password")
+  public ForgotPasswordResponse forgotPassword(
+      @Valid @RequestBody ForgotPasswordRequest request) {
+    return passwordResetService.requestReset(request);
+  }
+
+  @PostMapping("/reset-password")
+  public ResetPasswordResponse resetPassword(
+      @Valid @RequestBody ResetPasswordRequest request) {
+    return passwordResetService.resetPassword(request);
   }
 }

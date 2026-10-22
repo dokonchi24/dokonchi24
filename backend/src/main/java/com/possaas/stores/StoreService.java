@@ -23,7 +23,7 @@ public class StoreService {
 
   @Transactional(readOnly = true)
   public List<StoreResponse> listStores(UUID accountId) {
-    return storeRepository.findByAccountIdOrderByName(accountId).stream()
+    return storeRepository.findByAccountIdAndStatusOrderByName(accountId, "ACTIVE").stream()
         .map(StoreResponse::from)
         .toList();
   }
@@ -33,7 +33,7 @@ public class StoreService {
     Account account = accountRepository.findById(accountId)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
 
-    long currentStores = storeRepository.countByAccountId(accountId);
+    long currentStores = storeRepository.findByAccountIdAndStatusOrderByName(accountId, "ACTIVE").size();
     if (PlanLimits.forPlan(account.getPlan()).storesExceeded(currentStores)) {
       throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
           "Tarif chegarasi: do'konlar soni yetarli emas. Tarifni yangilang.");

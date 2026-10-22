@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,9 +63,49 @@ public class SalesService {
 
   @Transactional
   public SaleResponse completeSale(UUID accountId, UUID storeId, UUID userId, CompleteSaleRequest request) {
+    return completeSale(accountId, storeId, userId, request, Map.of());
+  }
+
+  /**
+   * Продажа по заранее согласованным ценам позиций. Единственный потребитель — выдача заказа
+   * под клиента: цену обсудили при заказе, и прайс на день выдачи её менять не должен.
+   * Себестоимость и прибыль считаются как обычно, от purchase_price товара.
+   */
+  @Transactional
+  public SaleResponse completeSaleAtAgreedPrices(
+      UUID accountId,
+      UUID storeId,
+      UUID userId,
+      List<AgreedPriceSaleItem> agreedItems,
+      PaymentMethod paymentMethod) {
+    Map<UUID, BigDecimal> agreedPrices = new LinkedHashMap<>();
+    List<CompleteSaleItemRequest> items = new ArrayList<>();
+    for (AgreedPriceSaleItem item : agreedItems) {
+      BigDecimal price = money(item.unitPrice());
+      BigDecimal existing = agreedPrices.putIfAbsent(item.productId(), price);
+      if (existing != null && existing.compareTo(price) != 0) {
+        throw conflict("The same product is listed twice at different prices");
+      }
+      items.add(new CompleteSaleItemRequest(item.productId(), item.quantity()));
+    }
+    return completeSale(
+        accountId,
+        storeId,
+        userId,
+        new CompleteSaleRequest(userId, paymentMethod, BigDecimal.ZERO, items, null, null, null, null),
+        agreedPrices);
+  }
+
+  private SaleResponse completeSale(
+      UUID accountId,
+      UUID storeId,
+      UUID userId,
+      CompleteSaleRequest request,
+      Map<UUID, BigDecimal> agreedPrices) {
     Store store = ensureStore(accountId, storeId);
     List<CompleteSaleItemRequest> normalizedItems = mergeDuplicateItems(request.items());
     BigDecimal discountTotal = money(request.discountTotal() == null ? BigDecimal.ZERO : request.discountTotal());
+    PriceTier priceTier = request.priceTier() == null ? PriceTier.RETAIL : request.priceTier();
 
     Sale sale = new Sale();
     sale.setAccount(store.getAccount());
@@ -88,7 +129,8 @@ public class SalesService {
         throw conflict("Insufficient stock for product: " + product.getName());
       }
 
-      BigDecimal lineTotal = money(product.getSalePrice().multiply(quantity));
+      BigDecimal unitPrice = agreedPrices.getOrDefault(product.getId(), unitPrice(product, priceTier));
+      BigDecimal lineTotal = money(unitPrice.multiply(quantity));
       BigDecimal lineCostTotal = money(product.getPurchasePrice().multiply(quantity));
       BigDecimal lineProfit = money(lineTotal.subtract(lineCostTotal));
 
@@ -101,7 +143,7 @@ public class SalesService {
       saleItem.setBarcodeSnapshot(product.getBarcode());
       saleItem.setNameSnapshot(product.getName());
       saleItem.setQuantity(quantity);
-      saleItem.setSalePrice(product.getSalePrice());
+      saleItem.setSalePrice(unitPrice);
       saleItem.setPurchasePrice(product.getPurchasePrice());
       saleItem.setLineTotal(lineTotal);
       saleItem.setCostTotal(lineCostTotal);
@@ -150,6 +192,7 @@ public class SalesService {
       debtCustomer = customerRepository.findByIdAndAccountId(request.customerId(), accountId)
           .filter(Customer::isActive)
           .orElseThrow(() -> notFound("Customer not found"));
+      debtService.ensureWithinCreditLimit(accountId, debtCustomer, total.subtract(paidAmount));
       sale.setPaymentMethod(paidAmount.signum() == 0 ? PaymentMethod.CREDIT : request.paymentMethod());
     } else {
       validateImmediatePaymentMethod(request.paymentMethod());
@@ -175,8 +218,23 @@ public class SalesService {
     return SaleResponse.from(saved);
   }
 
+  /**
+   * Возврат чека. Без тела запроса — полный возврат (так вызывает продуктовая касса),
+   * с items — возврат указанных количеств.
+   */
   @Transactional
-  public SaleResponse returnSale(UUID accountId, UUID storeId, UUID saleId) {
+  public SaleResponse returnSale(UUID accountId, UUID storeId, UUID saleId, ReturnSaleRequest request) {
+    ReturnReason reason = request == null ? null : request.reason();
+    if (request == null || request.items() == null) {
+      return returnWholeSale(accountId, storeId, saleId, reason);
+    }
+    if (request.items().isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Return items must not be empty");
+    }
+    return returnSaleItems(accountId, storeId, saleId, request.items(), reason);
+  }
+
+  private SaleResponse returnWholeSale(UUID accountId, UUID storeId, UUID saleId, ReturnReason reason) {
     Store store = ensureStore(accountId, storeId);
     Sale original = saleRepository.findById(saleId)
         .filter(s -> s.getAccount().getId().equals(accountId) && s.getStore().getId().equals(storeId))
@@ -193,6 +251,8 @@ public class SalesService {
     returnSale.setStore(store);
     returnSale.setCashierUserId(original.getCashierUserId());
     returnSale.setStatus(SaleStatus.RETURNED);
+    returnSale.setOriginalSale(original);
+    returnSale.setReturnReason(reason);
     returnSale.setPaymentMethod(original.getPaymentMethod());
     returnSale.setPaidAmount(original.getPaidAmount().negate());
     returnSale.setDiscountTotal(original.getDiscountTotal().negate());
@@ -202,6 +262,7 @@ public class SalesService {
           .orElseThrow(() -> conflict("Inventory not found for: " + originalItem.getNameSnapshot()));
 
       inventory.setQuantity(quantity(inventory.getQuantity().add(originalItem.getQuantity())));
+      originalItem.setReturnedQuantity(originalItem.getQuantity());
 
       SaleItem item = new SaleItem();
       item.setAccount(store.getAccount());
@@ -233,6 +294,125 @@ public class SalesService {
     returnSale.setProfit(original.getProfit().negate());
 
     original.setStatus(SaleStatus.RETURNED);
+
+    return SaleResponse.from(saleRepository.saveAndFlush(returnSale));
+  }
+
+  /**
+   * Частичный возврат: остаток возвращается на склад, returned_quantity растёт, исходный чек
+   * становится PARTIALLY_RETURNED, а когда возвращено всё — RETURNED. Скидка исходного чека
+   * распределяется пропорционально возвращаемой сумме.
+   */
+  private SaleResponse returnSaleItems(
+      UUID accountId,
+      UUID storeId,
+      UUID saleId,
+      List<ReturnSaleItemRequest> requestedItems,
+      ReturnReason reason) {
+    Store store = ensureStore(accountId, storeId);
+    Sale original = saleRepository.findById(saleId)
+        .filter(s -> s.getAccount().getId().equals(accountId) && s.getStore().getId().equals(storeId))
+        .orElseThrow(() -> notFound("Sale not found"));
+
+    if (original.getStatus() != SaleStatus.COMPLETED && original.getStatus() != SaleStatus.PARTIALLY_RETURNED) {
+      throw conflict("Only COMPLETED or PARTIALLY_RETURNED sales can be returned");
+    }
+    if (debtService.hasOpenDebt(accountId, storeId, saleId)) {
+      throw conflict("Partial return is not supported for a debt sale: return the whole sale instead");
+    }
+
+    Map<UUID, SaleItem> originalItems = original.getItems().stream()
+        .collect(Collectors.toMap(SaleItem::getId, Function.identity()));
+    Map<UUID, BigDecimal> requestedQuantities = new LinkedHashMap<>();
+    for (ReturnSaleItemRequest item : requestedItems) {
+      requestedQuantities.merge(item.saleItemId(), item.quantity(), BigDecimal::add);
+    }
+
+    Sale returnSale = new Sale();
+    returnSale.setAccount(store.getAccount());
+    returnSale.setStore(store);
+    returnSale.setCashierUserId(original.getCashierUserId());
+    returnSale.setStatus(SaleStatus.REFUND);
+    returnSale.setOriginalSale(original);
+    returnSale.setReturnReason(reason);
+    returnSale.setPaymentMethod(original.getPaymentMethod());
+
+    BigDecimal returnedSubtotal = BigDecimal.ZERO;
+    BigDecimal returnedCostTotal = BigDecimal.ZERO;
+
+    for (Map.Entry<UUID, BigDecimal> entry : requestedQuantities.entrySet()) {
+      SaleItem originalItem = originalItems.get(entry.getKey());
+      if (originalItem == null) {
+        throw notFound("Sale item not found: " + entry.getKey());
+      }
+      BigDecimal returnQuantity = quantity(entry.getValue());
+      BigDecimal remaining = quantity(originalItem.getQuantity().subtract(originalItem.getReturnedQuantity()));
+      if (returnQuantity.compareTo(remaining) > 0) {
+        throw conflict("Cannot return more than remains for %s: %s left"
+            .formatted(originalItem.getNameSnapshot(), remaining.stripTrailingZeros().toPlainString()));
+      }
+
+      Inventory inventory = inventoryRepository.lockInventory(accountId, storeId, originalItem.getProduct().getId())
+          .orElseThrow(() -> conflict("Inventory not found for: " + originalItem.getNameSnapshot()));
+      inventory.setQuantity(quantity(inventory.getQuantity().add(returnQuantity)));
+      originalItem.setReturnedQuantity(quantity(originalItem.getReturnedQuantity().add(returnQuantity)));
+
+      BigDecimal lineTotal = money(originalItem.getSalePrice().multiply(returnQuantity));
+      BigDecimal lineCostTotal = money(originalItem.getPurchasePrice().multiply(returnQuantity));
+
+      SaleItem item = new SaleItem();
+      item.setAccount(store.getAccount());
+      item.setStore(store);
+      item.setProduct(originalItem.getProduct());
+      item.setBarcodeSnapshot(originalItem.getBarcodeSnapshot());
+      item.setNameSnapshot(originalItem.getNameSnapshot());
+      item.setQuantity(returnQuantity.negate());
+      item.setSalePrice(originalItem.getSalePrice());
+      item.setPurchasePrice(originalItem.getPurchasePrice());
+      item.setLineTotal(lineTotal.negate());
+      item.setCostTotal(lineCostTotal.negate());
+      item.setProfit(money(lineTotal.subtract(lineCostTotal)).negate());
+      returnSale.addItem(item);
+
+      InventoryMovement movement = new InventoryMovement();
+      movement.setAccount(store.getAccount());
+      movement.setStore(store);
+      movement.setProduct(originalItem.getProduct());
+      movement.setType(InventoryMovementType.RETURN);
+      movement.setQuantityDelta(returnQuantity);
+      movement.setReason("Return of sale " + saleId);
+      movementRepository.save(movement);
+
+      returnedSubtotal = returnedSubtotal.add(lineTotal);
+      returnedCostTotal = returnedCostTotal.add(lineCostTotal);
+    }
+
+    BigDecimal discountShare = original.getSubtotal().signum() == 0
+        ? BigDecimal.ZERO
+        : money(original.getDiscountTotal()
+            .multiply(returnedSubtotal)
+            .divide(original.getSubtotal(), 10, RoundingMode.HALF_UP));
+    BigDecimal returnTotal = money(returnedSubtotal.subtract(discountShare));
+
+    returnSale.setSubtotal(money(returnedSubtotal).negate());
+    returnSale.setDiscountTotal(discountShare.negate());
+    returnSale.setTotal(returnTotal.negate());
+    returnSale.setCostTotal(money(returnedCostTotal).negate());
+    returnSale.setProfit(money(returnTotal.subtract(returnedCostTotal)).negate());
+    returnSale.setPaidAmount(returnTotal.negate());
+
+    boolean fullyReturned = original.getItems().stream()
+        .allMatch(item -> item.getReturnedQuantity().compareTo(item.getQuantity()) >= 0);
+    if (fullyReturned) {
+      // Вернули всё: чек и все его возвраты уходят в RETURNED и выпадают из отчётов
+      // вместе — ровно так же, как при полном возврате одним документом.
+      original.setStatus(SaleStatus.RETURNED);
+      saleRepository.findByOriginalSaleIdAndStatus(original.getId(), SaleStatus.REFUND)
+          .forEach(refund -> refund.setStatus(SaleStatus.RETURNED));
+      returnSale.setStatus(SaleStatus.RETURNED);
+    } else {
+      original.setStatus(SaleStatus.PARTIALLY_RETURNED);
+    }
 
     return SaleResponse.from(saleRepository.saveAndFlush(returnSale));
   }
@@ -302,6 +482,14 @@ public class SalesService {
     return quantityByProduct.entrySet().stream()
         .map(entry -> new CompleteSaleItemRequest(entry.getKey(), quantity(entry.getValue())))
         .toList();
+  }
+
+  /** Опт-цена применяется только при тарифе WHOLESALE и только если она заполнена. */
+  private BigDecimal unitPrice(Product product, PriceTier priceTier) {
+    if (priceTier == PriceTier.WHOLESALE && product.getWholesalePrice() != null) {
+      return product.getWholesalePrice();
+    }
+    return product.getSalePrice();
   }
 
   private BigDecimal money(BigDecimal value) {

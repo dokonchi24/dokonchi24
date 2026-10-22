@@ -38,6 +38,14 @@ public class Customer {
   @Column(name = "sms_consent", nullable = false)
   private boolean smsConsent;
 
+  /** Клиент-СТО: покупает по опт-цене (движок AUTO_PARTS). */
+  @Column(nullable = false)
+  private boolean wholesale = false;
+
+  /** Потолок непогашенного долга. null = лимит не задан, проверка не выполняется. */
+  @Column(name = "credit_limit", precision = 14, scale = 2)
+  private java.math.BigDecimal creditLimit;
+
   @Column(nullable = false)
   private boolean active = true;
 
@@ -60,6 +68,10 @@ public class Customer {
   public void setNotes(String notes) { this.notes = notes; }
   public boolean isSmsConsent() { return smsConsent; }
   public void setSmsConsent(boolean smsConsent) { this.smsConsent = smsConsent; }
+  public boolean isWholesale() { return wholesale; }
+  public void setWholesale(boolean wholesale) { this.wholesale = wholesale; }
+  public java.math.BigDecimal getCreditLimit() { return creditLimit; }
+  public void setCreditLimit(java.math.BigDecimal creditLimit) { this.creditLimit = creditLimit; }
   public boolean isActive() { return active; }
   public void setActive(boolean active) { this.active = active; }
   public Instant getCreatedAt() { return createdAt; }

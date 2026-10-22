@@ -23,7 +23,7 @@ public interface SaleItemRepository extends JpaRepository<SaleItem, UUID> {
       join si.sale s
       where s.account.id = :accountId
         and s.store.id = :storeId
-        and s.status = com.possaas.sales.SaleStatus.COMPLETED
+        and s.status in (com.possaas.sales.SaleStatus.COMPLETED, com.possaas.sales.SaleStatus.PARTIALLY_RETURNED, com.possaas.sales.SaleStatus.REFUND)
         and s.createdAt >= :previousFrom
         and s.createdAt <= :to
       group by si.product.id, si.product.name

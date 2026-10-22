@@ -494,7 +494,7 @@ export default function PurchasePage() {
           </div>
 
           {totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-5 py-3">
+            <div className="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <span className="text-sm text-gray-500">
                 {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, result?.total ?? 0)} / {result?.total}
               </span>

@@ -33,6 +33,15 @@ public class AppUser {
   @Column(name = "is_platform_admin", nullable = false)
   private boolean platformAdmin = false;
 
+  @Column(name = "auth_version", nullable = false)
+  private int authVersion = 0;
+
+  @Column(nullable = false)
+  private boolean active = true;
+
+  @Column(name = "last_login_at")
+  private Instant lastLoginAt;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -83,6 +92,30 @@ public class AppUser {
 
   public void setPlatformAdmin(boolean platformAdmin) {
     this.platformAdmin = platformAdmin;
+  }
+
+  public int getAuthVersion() {
+    return authVersion;
+  }
+
+  public void incrementAuthVersion() {
+    authVersion++;
+  }
+
+  public boolean isActive() {
+    return active;
+  }
+
+  public void setActive(boolean active) {
+    this.active = active;
+  }
+
+  public Instant getLastLoginAt() {
+    return lastLoginAt;
+  }
+
+  public void setLastLoginAt(Instant lastLoginAt) {
+    this.lastLoginAt = lastLoginAt;
   }
 
   public Instant getCreatedAt() {

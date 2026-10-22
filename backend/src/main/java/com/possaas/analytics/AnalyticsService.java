@@ -7,7 +7,6 @@ import com.possaas.inventory.InventoryRepository;
 import com.possaas.sales.Sale;
 import com.possaas.sales.PaymentMethod;
 import com.possaas.sales.SaleRepository;
-import com.possaas.sales.SaleStatus;
 import com.possaas.stores.Store;
 import com.possaas.stores.StoreRepository;
 import java.math.BigDecimal;
@@ -66,8 +65,10 @@ public class AnalyticsService {
     Instant trendFrom = today.minusDays(29).atStartOfDay(zoneId).toInstant();
 
     // Load last 30 days of sales once — reuse for trend + payment breakdown
+    // Документы частичного возврата (REFUND) входят со знаком минус — тренд и разбивка
+    // по оплатам гасятся ровно на возвращённую часть чека.
     List<Sale> trendSales = saleRepository.findStoreSaleSummaries(accountId, storeId, trendFrom, now)
-        .stream().filter(s -> s.getStatus() == SaleStatus.COMPLETED).toList();
+        .stream().filter(s -> s.getStatus().countsTowardsRevenue()).toList();
 
     BigDecimal lowStockThreshold = BigDecimal.valueOf(5);
 
@@ -119,7 +120,7 @@ public class AnalyticsService {
         if (acc == null) acc = new long[3];
         acc[0] += s.getTotal().multiply(BigDecimal.valueOf(100)).longValue();
         acc[1] += s.getProfit().multiply(BigDecimal.valueOf(100)).longValue();
-        acc[2]++;
+        if (s.getStatus().countsAsCheck()) acc[2]++;
         return acc;
       });
     }
@@ -139,10 +140,12 @@ public class AnalyticsService {
     BigDecimal cash = BigDecimal.ZERO, card = BigDecimal.ZERO, transfer = BigDecimal.ZERO;
     long cashC = 0, cardC = 0, transferC = 0;
     for (Sale s : sales) {
+      // возврат уменьшает кассу (paidAmount отрицательный), но отдельной операцией не считается
+      long counted = s.getStatus().countsAsCheck() ? 1 : 0;
       switch (s.getPaymentMethod()) {
-        case CASH -> { cash = cash.add(s.getPaidAmount()); cashC++; }
-        case CARD -> { card = card.add(s.getPaidAmount()); cardC++; }
-        case TRANSFER -> { transfer = transfer.add(s.getPaidAmount()); transferC++; }
+        case CASH -> { cash = cash.add(s.getPaidAmount()); cashC += counted; }
+        case CARD -> { card = card.add(s.getPaidAmount()); cardC += counted; }
+        case TRANSFER -> { transfer = transfer.add(s.getPaidAmount()); transferC += counted; }
         case CREDIT, MIXED -> { }
       }
     }

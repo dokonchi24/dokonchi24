@@ -44,6 +44,8 @@ public class CustomerService {
     customer.setPhone(phone);
     customer.setNotes(blankToNull(request.notes()));
     customer.setSmsConsent(request.smsConsent());
+    customer.setWholesale(request.wholesale());
+    customer.setCreditLimit(request.creditLimit());
     try {
       return CustomerResponse.from(customerRepository.saveAndFlush(customer));
     } catch (DataIntegrityViolationException exception) {

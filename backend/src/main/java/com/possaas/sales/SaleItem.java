@@ -47,6 +47,10 @@ public class SaleItem {
   @Column(nullable = false, precision = 14, scale = 3)
   private BigDecimal quantity;
 
+  /** Сколько из этой позиции уже вернули (частичные возвраты суммируются). */
+  @Column(name = "returned_quantity", nullable = false, precision = 14, scale = 3)
+  private BigDecimal returnedQuantity = BigDecimal.ZERO;
+
   @Column(name = "sale_price", nullable = false, precision = 14, scale = 2)
   private BigDecimal salePrice;
 
@@ -120,6 +124,14 @@ public class SaleItem {
 
   public void setQuantity(BigDecimal quantity) {
     this.quantity = quantity;
+  }
+
+  public BigDecimal getReturnedQuantity() {
+    return returnedQuantity;
+  }
+
+  public void setReturnedQuantity(BigDecimal returnedQuantity) {
+    this.returnedQuantity = returnedQuantity;
   }
 
   public BigDecimal getSalePrice() {

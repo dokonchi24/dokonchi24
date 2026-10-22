@@ -9,6 +9,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
+import { useEngine } from '@/hooks/useEngine';
 
 const ICONS: Record<string, ReactNode> = {
   pos: (
@@ -27,6 +28,11 @@ const ICONS: Record<string, ReactNode> = {
     <svg width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
       <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/>
       <path d="M16 10a4 4 0 0 1-8 0"/>
+    </svg>
+  ),
+  orders: (
+    <svg width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+      <path d="M9 3h6l1 3H8l1-3Z"/><rect x="3" y="6" width="18" height="15" rx="2"/><path d="m9 12 2 2 4-4"/>
     </svg>
   ),
   customers: (
@@ -78,10 +84,12 @@ const ICONS: Record<string, ReactNode> = {
   ),
 };
 
+/** Реестр пунктов; состав и порядок для конкретного движка задаёт профиль. */
 const navItems = [
   { href: '/pos',       icon: 'pos',       key: 'nav.pos'      as const },
   { href: '/products',  icon: 'products',  key: 'nav.products' as const },
   { href: '/sales',     icon: 'sales',     key: 'nav.sales'    as const },
+  { href: '/orders',    icon: 'orders',    key: 'nav.orders'   as const },
   { href: '/customers', icon: 'customers', key: 'nav.customers'as const },
   { href: '/expenses',  icon: 'expenses',  key: 'nav.expenses' as const },
   { href: '/analytics', icon: 'analytics', key: 'nav.analytics'as const },
@@ -99,7 +107,8 @@ interface SidebarProps {
 
 export function Sidebar({ open, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const engine = useEngine();
   const { session, logout } = useAuth();
   const [debtAlertCount, setDebtAlertCount] = useState(0);
 
@@ -136,7 +145,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           'lg:static lg:translate-x-0 lg:min-h-screen',
           open ? 'translate-x-0' : '-translate-x-full'
         )}
-        style={{ background: '#1e1b4b' }}
+        style={{ background: 'var(--engine-bar, #1e1b4b)' }}
       >
         {/* Logo */}
         <div className="px-6 py-6 border-b border-white/[0.08]">
@@ -162,12 +171,20 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               <span className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />
               {session.storeName}
             </div>
+            {engine.label && engine.icon && (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/70">
+                <span aria-hidden="true">{engine.icon}</span>
+                {engine.label[lang]}
+              </div>
+            )}
           </div>
         )}
 
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 space-y-0.5">
-          {navItems
+          {engine.nav
+            .map(href => navItems.find(item => item.href === href))
+            .filter((item): item is (typeof navItems)[number] => item !== undefined)
             .filter(item => !['/assistant', '/growth'].includes(item.href) || session?.role === 'OWNER' || session?.role === 'MANAGER')
             .map(item => {
             const active = pathname.startsWith(item.href);
@@ -216,7 +233,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
               <polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
             </svg>
-            {t('auth.logout')}
+            {session?.platformAdmin
+              ? { uz: 'Admin panelga qaytish', ru: 'Вернуться в admin panel', en: 'Return to admin panel' }[lang]
+              : t('auth.logout')}
           </button>
         </div>
       </aside>

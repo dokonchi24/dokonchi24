@@ -51,6 +51,7 @@ export default function LoginPage() {
         email: auth.email,
         name: auth.name,
         plan: auth.plan ?? 'FREE',
+        paidUntil: auth.paidUntil,
         storeLocked: auth.storeLocked,
       };
       login(session);
@@ -90,6 +91,11 @@ export default function LoginPage() {
             onChange={e => setPassword(e.target.value)}
             placeholder="••••••••"
           />
+          <div className="-mt-2 text-right">
+            <Link href="/forgot-password" className="text-sm font-medium text-indigo-600 hover:underline">
+              {t('auth.forgotPassword')}
+            </Link>
+          </div>
           <Button type="submit" disabled={loading} className="w-full" size="lg">
             {loading ? t('auth.loggingIn') : `${t('auth.login')} →`}
           </Button>

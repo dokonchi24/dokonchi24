@@ -4,7 +4,15 @@ export type Plan = 'FREE' | 'PRO';
 export type ProductType = 'PIECE' | 'WEIGHT';
 export type ProductUnit = 'PCS' | 'KG' | 'G' | 'L';
 export type PaymentMethod = 'CASH' | 'CARD' | 'TRANSFER' | 'CREDIT';
-export type SaleStatus = 'COMPLETED' | 'RETURNED' | 'VOIDED';
+/** Тариф цены продажи (движок AUTO_PARTS): розница или опт для СТО. */
+export type PriceTier = 'RETAIL' | 'WHOLESALE';
+/** Как деталь найдена в /inventory/parts-search. */
+export type PartMatchType = 'EXACT_PART_NUMBER' | 'CROSS_NUMBER' | 'BARCODE' | 'TEXT';
+export type SaleStatus = 'COMPLETED' | 'PARTIALLY_RETURNED' | 'REFUND' | 'RETURNED' | 'VOIDED';
+/** Причина возврата (движок AUTO_PARTS). */
+export type ReturnReason = 'NOT_FITTING' | 'DEFECT' | 'CHANGED_MIND' | 'OTHER';
+/** Жизненный цикл заказа под клиента. */
+export type CustomerOrderStatus = 'NEW' | 'ORDERED' | 'ARRIVED' | 'ISSUED' | 'CANCELLED';
 
 export interface AuthResponse {
   token: string;
@@ -19,6 +27,7 @@ export interface AuthResponse {
   // phone: string;  // SMS flow — включить когда Eskiz аккаунт будет одобрен
   name: string;
   plan: Plan | null;
+  paidUntil: string | null;
   platformAdmin: boolean;
   storeLocked: boolean;
   /** true — аккаунт только что создан автоматически (Google-вход по новой почте) */
@@ -35,13 +44,129 @@ export interface PlatformSession {
 export interface PlatformAccount {
   id: string;
   name: string;
-  status: string;
+  status: 'ACTIVE' | 'SUSPENDED';
   plan: Plan;
   storeCount: number;
   memberCount: number;
   ownerEmail: string | null;
   ownerName: string | null;
   createdAt: string;
+  /** Последний оплаченный день PRO (YYYY-MM-DD); null — бессрочно или FREE. */
+  paidUntil: string | null;
+}
+
+export interface PlatformStore {
+  id: string;
+  name: string;
+  address: string | null;
+  timezone: string;
+  engine: StoreEngine;
+  status: 'ACTIVE' | 'BLOCKED' | 'ARCHIVED';
+  nickname: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlatformMember {
+  membershipId: string;
+  userId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  role: UserRole;
+  storeId: string | null;
+  storeName: string | null;
+  active: boolean;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface PlatformAccountMetrics {
+  revenue30Days: number;
+  profit30Days: number;
+  checks30Days: number;
+  productCount: number;
+  inventoryQuantity: number;
+  lastSaleAt: string | null;
+}
+
+export interface PlatformBillingRecord {
+  id: string;
+  amount: number;
+  currency: string;
+  status: 'PAID' | 'PENDING' | 'FAILED' | 'REFUNDED';
+  note: string | null;
+  paidAt: string | null;
+  createdAt: string;
+}
+
+export interface PlatformAccountDetails {
+  account: PlatformAccount;
+  stores: PlatformStore[];
+  members: PlatformMember[];
+  metrics: PlatformAccountMetrics;
+  billing: PlatformBillingRecord[];
+}
+
+export interface PlatformAccountPage {
+  items: PlatformAccount[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
+}
+
+export interface PlatformStats {
+  accounts: number;
+  activeAccounts: number;
+  stores: number;
+  members: number;
+  proAccounts: number;
+  expiringAccounts: number;
+  newAccounts30Days: number;
+  newStores30Days: number;
+  newMembers30Days: number;
+}
+
+export interface PlatformAuditEntry {
+  id: string;
+  actorUserId: string | null;
+  actorEmail: string | null;
+  accountId: string | null;
+  storeId: string | null;
+  action: string;
+  description: string;
+  createdAt: string;
+}
+
+export interface PlatformAuditPage {
+  items: PlatformAuditEntry[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
+}
+
+export interface PlatformHttpError {
+  id: string;
+  userId: string | null;
+  method: string;
+  path: string;
+  status: number;
+  message: string | null;
+  createdAt: string;
+}
+
+export interface PlatformSystemStatus {
+  application: string;
+  version: string;
+  database: string;
+  databaseBytes: number | null;
+  migrationVersion: string | null;
+  startedAt: string;
+  checkedAt: string;
+  errors24Hours: number;
+  recentErrors: PlatformHttpError[];
 }
 
 export interface Store {
@@ -49,6 +174,7 @@ export interface Store {
   name: string;
   address?: string;
   timezone: string;
+  engine: StoreEngine;
   createdAt: string;
 }
 
@@ -73,13 +199,59 @@ export interface Product {
   salePrice: number;
   active: boolean;
   quickAccess: boolean;
+  wholesalePrice?: number | null;
   // Движок AUTO_PARTS
   brand?: string | null;
   partNumber?: string | null;
   fitment?: string | null;
   shelf?: string | null;
   crossNumbers?: string[];
+  location?: StorageLocation | null;
   createdAt: string;
+}
+
+/** Точный адрес детали в физическом стеллаже магазина. */
+export interface StorageLocation {
+  rackId: string;
+  rackCode: string;
+  rackName: string | null;
+  rackColor: string | null;
+  rackLevels: number;
+  rackCells: number;
+  /** Полки считаются снизу вверх. */
+  level: number;
+  /** Ячейки считаются слева направо. */
+  cell: number;
+  label: string;
+}
+
+/** Настроенный физический стеллаж магазина. */
+export interface StorageRack {
+  id: string;
+  code: string;
+  name: string | null;
+  levels: number;
+  cells: number;
+  color: string | null;
+  sortOrder: number;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StorageRackPayload {
+  code: string;
+  name?: string | null;
+  levels: number;
+  cells: number;
+  color?: string | null;
+  sortOrder: number;
+}
+
+export interface StorageCellSelection {
+  rackId: string;
+  level: number;
+  cell: number;
 }
 
 export interface InventoryItem {
@@ -90,6 +262,7 @@ export interface InventoryItem {
   unit: ProductUnit;
   purchasePrice: number;
   salePrice: number;
+  wholesalePrice?: number | null;
   quantity: number;
   // Движок AUTO_PARTS
   brand?: string | null;
@@ -97,7 +270,14 @@ export interface InventoryItem {
   fitment?: string | null;
   shelf?: string | null;
   crossNumbers?: string[];
+  location?: StorageLocation | null;
   updatedAt: string;
+}
+
+/** Позиция выдачи поиска по артикулу: InventoryItem плюс сведения о совпадении. */
+export interface PartsSearchItem extends InventoryItem {
+  matchType: PartMatchType;
+  matchedNumber: string | null;
 }
 
 export interface ProductCatalogItem extends Product {
@@ -118,6 +298,8 @@ export interface SaleItem {
   barcode: string | null;
   name: string;
   quantity: number;
+  /** Сколько из позиции уже вернули; остаток к возврату = quantity - returnedQuantity. */
+  returnedQuantity?: number;
   salePrice: number;
   purchasePrice: number;
   lineTotal: number;
@@ -128,6 +310,9 @@ export interface SaleItem {
 export interface Sale {
   id: string;
   status: SaleStatus;
+  /** У возвратного документа — чек, который он отменяет. */
+  originalSaleId?: string | null;
+  returnReason?: ReturnReason | null;
   subtotal: number;
   discountTotal: number;
   total: number;
@@ -312,6 +497,51 @@ export interface CartItem {
   name: string;
   salePrice: number;
   quantity: number;
+  /** Движок AUTO_PARTS: по какому тарифу взята цена позиции. */
+  priceTier?: PriceTier;
+  /** Цены товара на момент добавления — чтобы пересчитать позицию при смене тарифа. */
+  retailPrice?: number;
+  wholesalePrice?: number | null;
+}
+
+export interface CustomerOrderItem {
+  id: string;
+  /** null — деталь ещё не заведена в каталог, это основной сценарий заказа. */
+  productId: string | null;
+  partNumberRaw: string | null;
+  brand: string | null;
+  name: string;
+  quantity: number;
+  price: number;
+  purchasePrice: number | null;
+}
+
+export interface CustomerOrder {
+  id: string;
+  accountId: string;
+  storeId: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  createdByUserId: string | null;
+  status: CustomerOrderStatus;
+  totalAmount: number;
+  prepaidAmount: number;
+  remainingAmount: number;
+  expectedDate: string | null;
+  note: string | null;
+  saleId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: CustomerOrderItem[];
+}
+
+export interface CustomerOrderPage {
+  items: CustomerOrder[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
 }
 
 export interface Customer {
@@ -320,6 +550,9 @@ export interface Customer {
   phone: string;
   notes: string | null;
   smsConsent: boolean;
+  /** Клиент-СТО: покупает по опт-цене. */
+  wholesale?: boolean;
+  creditLimit?: number | null;
   active: boolean;
   createdAt: string;
 }
@@ -406,5 +639,9 @@ export interface Session {
   // phone: string;  // SMS flow
   name: string;
   plan: Plan;
+  /** Последний оплаченный день PRO (YYYY-MM-DD); null — бессрочно или FREE. */
+  paidUntil?: string | null;
   storeLocked: boolean;
+  /** Tenant view opened by a platform administrator. Backend authority still comes from the token. */
+  platformAdmin?: boolean;
 }

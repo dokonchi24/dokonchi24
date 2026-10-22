@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -26,6 +27,14 @@ public class Account {
 
   @Column(nullable = false, length = 32)
   private String plan = "FREE";
+
+  /**
+   * Последний день оплаченной подписки включительно (в {@code Asia/Tashkent}).
+   * {@code null} — бессрочно: так живут аккаунты, переведённые на PRO вручную
+   * до появления сроков, и все FREE-аккаунты.
+   */
+  @Column(name = "paid_until")
+  private LocalDate paidUntil;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
@@ -61,6 +70,14 @@ public class Account {
 
   public void setPlan(String plan) {
     this.plan = plan;
+  }
+
+  public LocalDate getPaidUntil() {
+    return paidUntil;
+  }
+
+  public void setPaidUntil(LocalDate paidUntil) {
+    this.paidUntil = paidUntil;
   }
 
   public Instant getCreatedAt() {

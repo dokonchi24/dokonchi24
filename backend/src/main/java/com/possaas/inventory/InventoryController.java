@@ -42,6 +42,25 @@ public class InventoryController {
     return inventoryService.searchForPos(accountId, storeId, query, limit);
   }
 
+  /** Поиск детали по артикулу с аналогами (движок AUTO_PARTS). */
+  @GetMapping("/parts-search")
+  public List<PartsSearchItemResponse> partsSearch(
+      @PathVariable UUID accountId,
+      @PathVariable UUID storeId,
+      @RequestParam String query,
+      @RequestParam(defaultValue = "30") int limit) {
+    return inventoryService.searchParts(accountId, storeId, query, limit);
+  }
+
+  /** Взаимозаменяемые детали того же магазина. */
+  @GetMapping("/analogs")
+  public List<InventoryResponse> analogs(
+      @PathVariable UUID accountId,
+      @PathVariable UUID storeId,
+      @RequestParam UUID productId) {
+    return inventoryService.listAnalogs(accountId, storeId, productId);
+  }
+
   @PutMapping("/{productId}")
   public InventoryResponse setQuantity(
       @PathVariable UUID accountId,

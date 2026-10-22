@@ -109,7 +109,7 @@ export default function ExpensesPage() {
           </table>
         )}
         {!loading && total > PAGE_SIZE && (
-          <div className="flex items-center justify-between gap-3 border-t border-gray-100 bg-gray-50 px-6 py-4">
+          <div className="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <span className="text-sm text-gray-500">
               {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, total)} / {total}
             </span>

@@ -11,6 +11,7 @@ import com.possaas.users.MembershipRepository;
 import com.possaas.users.UserRole;
 import java.util.Map;
 import java.util.Optional;
+import java.time.Instant;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -126,6 +127,11 @@ public class AuthService {
         || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
       throw unauthorized();
     }
+    if (!user.isActive()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User blocked");
+    }
+    user.setLastLoginAt(Instant.now());
+    userRepository.save(user);
 
     if (user.isPlatformAdmin()) {
       return buildPlatformResponse(user);
@@ -139,7 +145,7 @@ public class AuthService {
     Store displayStore = assignedStore;
     if (displayStore == null) {
       displayStore = storeRepository
-          .findFirstByAccountIdOrderByCreatedAtAsc(membership.getAccount().getId())
+          .findFirstByAccountIdAndStatusOrderByCreatedAtAsc(membership.getAccount().getId(), "ACTIVE")
           .orElse(null);
     }
 
@@ -147,6 +153,9 @@ public class AuthService {
   }
 
   private AuthResponse buildResponse(AppUser user, Account account, Store displayStore, UserRole role, Store assignedStore, boolean newAccount) {
+    if (!"ACTIVE".equalsIgnoreCase(account.getStatus())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Account suspended");
+    }
     AuthPrincipal principal = new AuthPrincipal(
         user.getId(),
         account.getId(),
@@ -154,6 +163,7 @@ public class AuthService {
         role,
         user.getEmail(),
         false,
+        user.getAuthVersion(),
         assignedStore == null ? null : assignedStore.getId());
     return new AuthResponse(
         tokenService.issue(principal),
@@ -167,6 +177,7 @@ public class AuthService {
         user.getEmail(),
         user.getName(),
         account.getPlan(),
+        account.getPaidUntil(),
         false,
         assignedStore != null,
         newAccount);
@@ -180,6 +191,7 @@ public class AuthService {
         null,
         user.getEmail(),
         true,
+        user.getAuthVersion(),
         null);
     return new AuthResponse(
         tokenService.issue(principal),
@@ -192,6 +204,7 @@ public class AuthService {
         null,
         user.getEmail(),
         user.getName(),
+        null,
         null,
         true,
         false,
@@ -218,6 +231,14 @@ public class AuthService {
     Optional<AppUser> existing = userRepository.findByEmailIgnoreCase(email);
     if (existing.isPresent()) {
       AppUser user = existing.get();
+      if (!user.isActive()) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User blocked");
+      }
+      user.setLastLoginAt(Instant.now());
+      userRepository.save(user);
+      if (user.isPlatformAdmin()) {
+        return buildPlatformResponse(user);
+      }
       Membership membership = membershipRepository
           .findFirstByUserIdOrderByCreatedAtAsc(user.getId())
           .orElseThrow(this::unauthorized);
@@ -225,7 +246,7 @@ public class AuthService {
       Store displayStore = assignedStore;
       if (displayStore == null) {
         displayStore = storeRepository
-            .findFirstByAccountIdOrderByCreatedAtAsc(membership.getAccount().getId())
+            .findFirstByAccountIdAndStatusOrderByCreatedAtAsc(membership.getAccount().getId(), "ACTIVE")
             .orElse(null);
       }
       return buildResponse(user, membership.getAccount(), displayStore, membership.getRole(), assignedStore, false);

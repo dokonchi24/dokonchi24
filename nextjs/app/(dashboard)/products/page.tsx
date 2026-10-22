@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
+import { useEngine } from '@/hooks/useEngine';
 import { useLang } from '@/components/providers/LangProvider';
 import { useNotice } from '@/components/layout/Notice';
 import { api } from '@/lib/api';
-import type { ProductCatalogItem } from '@/lib/types';
+import type { ProductCatalogItem, StorageCellSelection, StorageRack } from '@/lib/types';
 import { isOwnerOrManager } from '@/lib/auth';
 import { money, qty } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +14,7 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
+import { RackCellPicker } from '@/components/storage/RackCellPicker';
 
 interface ProductForm {
   barcode: string;
@@ -49,13 +51,9 @@ const emptyForm: ProductForm = {
 
 export default function ProductsPage() {
   const { session } = useAuth();
-  const { t, lang } = useLang();
-  const copy = {
-    uz: { template: 'Shablon', autoPart: 'Avto-ehtiyot qism', brand: 'Brend', partNumber: 'Artikul', fitment: "Mashina (qo'llanishi)", shelf: 'Polka / joy', cross: 'Kross-nomerlar (analoglar) — har birini yangi qatorga', inventory: 'Inventarizatsiya', importPreview: "Excel import — ko'rib chiqish", ready: 'ta tayyor', errors: 'ta xato', archiveConfirm: 'Arxivlashni tasdiqlaysizmi?', required: 'Tovar nomini kiriting', noValid: "Hech qanday to'g'ri qator yo'q", added: "ta tovar qo'shildi", skipped: "ta o'tkazib yuborildi", quick: 'Tezkor', quickTitle: 'Kassada tezkor tugma sifatida ko‘rsatish', quickHint: "Shtrixkodsiz tovarlar avtomatik ravishda tezkor bo'ladi. Kassada faqat ⭐ bilan belgilangan tovarlar doimiy ko'rinadi.", all: 'Barcha', noBarcode: 'Shtrixkodsiz', barcodeOptional: "Ixtiyoriy — shtrixkod bo'lmasa bo'sh qoldiring", selected: 'Tanlandi', clear: 'Tanlovni bekor qilish', archiveSelected: 'Tanlanganlarni arxivlash', bulkTitle: 'Tovarlarni arxivlash', bulkWarning: "Tanlangan tovarlar kassadan va faol ro'yxatdan yo'qoladi. Oldingi savdo tarixi saqlanadi.", continue: 'Davom etish', typePhrase: 'Tasdiqlash uchun aynan shu iborani kiriting', archived: 'ta tovar arxivlandi', more: 'yana', selectionLimit: "Bir martada ko'pi bilan 100 ta tovarni tanlash mumkin.", confirmWord: 'ARXIV' },
-    ru: { template: 'Шаблон', autoPart: 'Автозапчасть', brand: 'Бренд', partNumber: 'Артикул', fitment: 'Применимость к автомобилю', shelf: 'Полка / место', cross: 'Кросс-номера (аналоги) — каждый с новой строки', inventory: 'Инвентаризация', importPreview: 'Предпросмотр импорта Excel', ready: 'готово', errors: 'ошибок', archiveConfirm: 'Переместить товар в архив?', required: 'Введите название товара', noValid: 'Нет корректных строк', added: 'товаров добавлено', skipped: 'пропущено', quick: 'Быстрые', quickTitle: 'Показывать быстрой кнопкой на кассе', quickHint: 'Товары без штрихкода закрепляются автоматически. На кассе постоянно видны только позиции со ⭐.', all: 'Все', noBarcode: 'Без штрихкода', barcodeOptional: 'Необязательно — оставьте пустым, если штрихкода нет', selected: 'Выбрано', clear: 'Снять выделение', archiveSelected: 'Архивировать выбранные', bulkTitle: 'Архивирование товаров', bulkWarning: 'Выбранные товары исчезнут из кассы и активного списка. История прошлых продаж сохранится.', continue: 'Продолжить', typePhrase: 'Для подтверждения введите эту фразу без изменений', archived: 'товаров перемещено в архив', more: 'ещё', selectionLimit: 'За один раз можно выбрать не более 100 товаров.', confirmWord: 'АРХИВ' },
-    en: { template: 'Template', autoPart: 'Auto part', brand: 'Brand', partNumber: 'Part number', fitment: 'Vehicle fitment', shelf: 'Shelf / location', cross: 'Cross-reference numbers — one per line', inventory: 'Stocktake', importPreview: 'Excel import preview', ready: 'ready', errors: 'errors', archiveConfirm: 'Archive this product?', required: 'Enter a product name', noValid: 'No valid rows found', added: 'products added', skipped: 'skipped', quick: 'Quick', quickTitle: 'Show as a quick button at checkout', quickHint: 'Products without a barcode are pinned automatically. Only starred products stay visible at checkout.', all: 'All', noBarcode: 'No barcode', barcodeOptional: 'Optional — leave empty when the product has no barcode', selected: 'Selected', clear: 'Clear selection', archiveSelected: 'Archive selected', bulkTitle: 'Archive products', bulkWarning: 'Selected products will disappear from checkout and the active catalog. Previous sales history will be preserved.', continue: 'Continue', typePhrase: 'Enter this exact phrase to confirm', archived: 'products archived', more: 'more', selectionLimit: 'You can select up to 100 products at a time.', confirmWord: 'ARCHIVE' },
-  }[lang];
+  const { t } = useLang();
   const { show } = useNotice();
+  const engine = useEngine();
 
   const isParts = session?.storeEngine === 'AUTO_PARTS';
   const canManage = isOwnerOrManager(session);
@@ -76,6 +74,8 @@ export default function ProductsPage() {
   const [productModal, setProductModal] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<ProductForm>(emptyForm);
+  const [racks, setRacks] = useState<StorageRack[]>([]);
+  const [location, setLocation] = useState<StorageCellSelection | null>(null);
 
   const [stockModal, setStockModal] = useState(false);
   const [stockProductId, setStockProductId] = useState('');
@@ -115,6 +115,14 @@ export default function ProductsPage() {
     return () => window.clearTimeout(timer);
   }, [load]);
   useEffect(() => {
+    if (!isParts || !session?.accountId || !session.storeId) return;
+    let cancelled = false;
+    api.storageRacks.list(session.accountId, session.storeId, session.token)
+      .then(items => { if (!cancelled) setRacks(items); })
+      .catch(err => { if (!cancelled) show((err as Error).message, 'error'); });
+    return () => { cancelled = true; };
+  }, [isParts, session, show]);
+  useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 250);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
@@ -131,7 +139,7 @@ export default function ProductsPage() {
 
   function toggleSelected(product: ProductCatalogItem) {
     if (!selectedProducts[product.id] && selectedCount >= 100) {
-      show(copy.selectionLimit, 'warning');
+      show(t('products.selectionLimit'), 'warning');
       return;
     }
     setSelectedProducts(current => {
@@ -147,7 +155,7 @@ export default function ProductsPage() {
   function toggleCurrentPage() {
     const unselectedOnPage = products.filter(product => !selectedProducts[product.id]).length;
     if (!allOnPageSelected && unselectedOnPage > 100 - selectedCount) {
-      show(copy.selectionLimit, 'warning');
+      show(t('products.selectionLimit'), 'warning');
     }
     setSelectedProducts(current => {
       const next = { ...current };
@@ -175,7 +183,7 @@ export default function ProductsPage() {
 
   async function archiveSelectedProducts() {
     if (!session?.accountId || !session.storeId || selectedCount === 0) return;
-    const confirmationPhrase = `${copy.confirmWord} ${selectedCount}`;
+    const confirmationPhrase = `${t('products.confirmWord')} ${selectedCount}`;
     if (bulkConfirmation.trim() !== confirmationPhrase) return;
     setBulkArchiving(true);
     try {
@@ -186,7 +194,7 @@ export default function ProductsPage() {
         selectedCount,
         session.token
       );
-      show(`${result.archived} ${copy.archived}`, 'success');
+      show(`${result.archived} ${t('products.archived')}`, 'success');
       setSelectedProducts({});
       setBulkArchiveModal(false);
       if (page === 1) void load();
@@ -200,6 +208,7 @@ export default function ProductsPage() {
 
   function openAdd() {
     setForm(emptyForm);
+    setLocation(null);
     setEditId(null);
     setProductModal(true);
   }
@@ -219,6 +228,11 @@ export default function ProductsPage() {
       crossNumbers: (p.crossNumbers ?? []).join('\n'),
       quickAccess: p.quickAccess,
     });
+    setLocation(p.location ? {
+      rackId: p.location.rackId,
+      level: p.location.level,
+      cell: p.location.cell,
+    } : null);
     setEditId(p.id);
     setProductModal(true);
   }
@@ -234,7 +248,7 @@ export default function ProductsPage() {
   async function saveProduct() {
     const effectiveBarcode = form.barcode.trim() || (isParts ? form.partNumber.trim() : '');
     if (!form.name) {
-      show(copy.required, 'warning');
+      show(t('products.required'), 'warning');
       return;
     }
     if (!session?.accountId || !session?.storeId) return;
@@ -253,6 +267,9 @@ export default function ProductsPage() {
           fitment: form.fitment.trim() || undefined,
           shelf: form.shelf.trim() || undefined,
           crossNumbers: form.crossNumbers.split('\n').map(v => v.trim()).filter(Boolean),
+          rackId: location?.rackId ?? null,
+          level: location?.level ?? null,
+          cell: location?.cell ?? null,
         } : {}),
       };
       if (editId) {
@@ -271,7 +288,7 @@ export default function ProductsPage() {
 
   async function archiveProduct(id: string) {
     if (!session?.accountId || !session?.storeId) return;
-    if (!confirm(copy.archiveConfirm)) return;
+    if (!confirm(t('products.archiveConfirm'))) return;
     try {
       await api.products.remove(session.accountId, session.storeId, id, session.token);
       setSelectedProducts(current => {
@@ -298,7 +315,7 @@ export default function ProductsPage() {
         session.token,
         !product.quickAccess
       );
-      show(!product.quickAccess ? `⭐ ${copy.quickTitle}` : t('common.success'), 'success');
+      show(!product.quickAccess ? `⭐ ${t('products.quickTitle')}` : t('common.success'), 'success');
       load();
     } catch (err) {
       show((err as Error).message, 'error');
@@ -326,7 +343,8 @@ export default function ProductsPage() {
 
   const productTypeOptions = [
     { value: 'PIECE', label: t('products.piece') },
-    { value: 'WEIGHT', label: t('products.weight') },
+    // Пустой раздел хуже отсутствующего: без весовых товаров тип не предлагаем
+    ...(engine.features.weightProducts ? [{ value: 'WEIGHT', label: t('products.weight') }] : []),
   ];
 
   const unitOptions = [
@@ -410,11 +428,11 @@ export default function ProductsPage() {
   async function confirmImport() {
     if (!session?.accountId) return;
     const validRows = importRows.filter(r => !r.error);
-    if (!validRows.length) { show(copy.noValid, 'error'); return; }
+    if (!validRows.length) { show(t('products.noValid'), 'error'); return; }
     setImporting(true);
     try {
       const result = await api.products.bulkCreate(session.accountId, session.storeId, session.token, validRows);
-      show(`✓ ${result.created} ${copy.added}${result.skipped ? `, ${result.skipped} ${copy.skipped}` : ''}`, 'success');
+      show(`✓ ${result.created} ${t('products.added')}${result.skipped ? `, ${result.skipped} ${t('products.skipped')}` : ''}`, 'success');
       setImportModal(false);
       setImportRows([]);
       load();
@@ -434,7 +452,7 @@ export default function ProductsPage() {
             onClick={downloadTemplate}
             className="px-4 py-2.5 text-sm font-medium border border-gray-300 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors"
           >
-            ⬇ {copy.template}
+            ⬇ {t('products.template')}
           </button>
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -447,10 +465,12 @@ export default function ProductsPage() {
         </div>}
       </div>
 
-      <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
-        <span className="mr-2 text-lg" aria-hidden="true">⭐</span>
-        {copy.quickHint}
-      </div>
+      {engine.features.quickAccess && (
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+          <span className="mr-2 text-lg" aria-hidden="true">⭐</span>
+          {t('products.quickHint')}
+        </div>
+      )}
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Input
@@ -461,9 +481,9 @@ export default function ProductsPage() {
         />
         <div className="flex rounded-xl border border-gray-200 bg-white p-1">
           {([
-            ['ALL', copy.all],
-            ['QUICK', `⭐ ${copy.quick}`],
-            ['NO_BARCODE', copy.noBarcode],
+            ['ALL', t('products.all')],
+            ...(engine.features.quickAccess ? [['QUICK', `⭐ ${t('products.quick')}`] as const] : []),
+            ['NO_BARCODE', t('products.noBarcode')],
           ] as const).map(([value, label]) => (
             <button
               key={value}
@@ -481,10 +501,10 @@ export default function ProductsPage() {
 
       {canManage && selectedCount > 0 && (
         <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm font-medium text-red-900">{copy.selected}: {selectedCount}</div>
+          <div className="text-sm font-medium text-red-900">{t('products.selected')}: {selectedCount}</div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setSelectedProducts({})}>{copy.clear}</Button>
-            <Button variant="danger" size="sm" onClick={openBulkArchive}>{copy.archiveSelected} ({selectedCount})</Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedProducts({})}>{t('products.clear')}</Button>
+            <Button variant="danger" size="sm" onClick={openBulkArchive}>{t('products.archiveSelected')} ({selectedCount})</Button>
           </div>
         </div>
       )}
@@ -503,7 +523,7 @@ export default function ProductsPage() {
                       type="checkbox"
                       checked={allOnPageSelected}
                       onChange={toggleCurrentPage}
-                      aria-label={`${copy.selected}: ${selectedOnPage}`}
+                      aria-label={`${t('products.selected')}: ${selectedOnPage}`}
                       className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                     />
                   </th>
@@ -530,7 +550,7 @@ export default function ProductsPage() {
                           type="checkbox"
                           checked={Boolean(selectedProducts[p.id])}
                           onChange={() => toggleSelected(p)}
-                          aria-label={`${copy.selected}: ${p.name}`}
+                          aria-label={`${t('products.selected')}: ${p.name}`}
                           className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                         />
                       </td>
@@ -538,18 +558,18 @@ export default function ProductsPage() {
                     <td className="px-6 py-4 font-mono text-sm text-gray-500">{p.barcode || '—'}</td>
                     <td className="px-6 py-4 font-medium text-gray-900">
                       <div className="flex items-center gap-2">
-                        {canManage ? (
+                        {!engine.features.quickAccess ? null : canManage ? (
                           <button
                             type="button"
                             onClick={() => toggleQuick(p)}
                             disabled={!p.barcode && p.quickAccess}
-                            title={copy.quickTitle}
-                            aria-label={`${copy.quickTitle}: ${p.name}`}
+                            title={t('products.quickTitle')}
+                            aria-label={`${t('products.quickTitle')}: ${p.name}`}
                             className={`text-xl leading-none transition-transform ${!p.barcode ? 'cursor-default text-amber-500' : p.quickAccess ? 'text-amber-500 hover:scale-110' : 'text-gray-300 hover:scale-110 hover:text-amber-400'}`}
                           >
                             {p.quickAccess ? '★' : '☆'}
                           </button>
-                        ) : p.quickAccess ? <span title={copy.quickTitle}>★</span> : null}
+                        ) : p.quickAccess ? <span title={t('products.quickTitle')}>★</span> : null}
                         <span>{p.name}</span>
                       </div>
                     </td>
@@ -581,11 +601,11 @@ export default function ProductsPage() {
 
         {/* Pagination */}
         {!loading && total > PAGE_SIZE && (
-          <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 bg-gray-50">
+          <div className="flex flex-col gap-3 border-t border-gray-100 bg-gray-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <span className="text-sm text-gray-500">
               {(currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, total)} / {total} {t('common.product').toLowerCase()}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex max-w-full items-center gap-1 overflow-x-auto">
               <button
                 onClick={() => setPage(1)}
                 disabled={currentPage === 1}
@@ -636,34 +656,34 @@ export default function ProductsPage() {
       <Modal
         open={bulkArchiveModal}
         onClose={() => { if (!bulkArchiving) setBulkArchiveModal(false); }}
-        title={copy.bulkTitle}
+        title={t('products.bulkTitle')}
         size="md"
       >
         {bulkArchiveStep === 1 ? (
           <div className="space-y-4">
             <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm leading-6 text-red-900">
-              <div className="font-semibold">{copy.archiveSelected}: {selectedCount}</div>
-              <div className="mt-1">{copy.bulkWarning}</div>
+              <div className="font-semibold">{t('products.archiveSelected')}: {selectedCount}</div>
+              <div className="mt-1">{t('products.bulkWarning')}</div>
             </div>
             <ul className="max-h-52 space-y-1 overflow-y-auto rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
               {Object.values(selectedProducts).slice(0, 12).map((name, index) => <li key={`${name}-${index}`}>• {name}</li>)}
-              {selectedCount > 12 && <li className="font-medium text-gray-500">+ {selectedCount - 12} {copy.more}</li>}
+              {selectedCount > 12 && <li className="font-medium text-gray-500">+ {selectedCount - 12} {t('products.more')}</li>}
             </ul>
             <div className="flex gap-3">
-              <Button variant="danger" className="flex-1" onClick={() => setBulkArchiveStep(2)}>{copy.continue}</Button>
+              <Button variant="danger" className="flex-1" onClick={() => setBulkArchiveStep(2)}>{t('products.continue')}</Button>
               <Button variant="secondary" className="flex-1" onClick={() => setBulkArchiveModal(false)}>{t('common.cancel')}</Button>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             <div className="text-sm leading-6 text-gray-700">
-              {copy.typePhrase}:
-              <div className="mt-2 select-all rounded-lg bg-gray-100 px-3 py-2 font-mono font-semibold text-gray-900">{copy.confirmWord} {selectedCount}</div>
+              {t('products.typePhrase')}:
+              <div className="mt-2 select-all rounded-lg bg-gray-100 px-3 py-2 font-mono font-semibold text-gray-900">{t('products.confirmWord')} {selectedCount}</div>
             </div>
             <Input
               value={bulkConfirmation}
               onChange={event => setBulkConfirmation(event.target.value)}
-              placeholder={`${copy.confirmWord} ${selectedCount}`}
+              placeholder={`${t('products.confirmWord')} ${selectedCount}`}
               autoFocus
               autoComplete="off"
             />
@@ -671,10 +691,10 @@ export default function ProductsPage() {
               <Button
                 variant="danger"
                 className="flex-1"
-                disabled={bulkArchiving || bulkConfirmation.trim() !== `${copy.confirmWord} ${selectedCount}`}
+                disabled={bulkArchiving || bulkConfirmation.trim() !== `${t('products.confirmWord')} ${selectedCount}`}
                 onClick={archiveSelectedProducts}
               >
-                {bulkArchiving ? t('common.loading') : `${copy.archiveSelected} (${selectedCount})`}
+                {bulkArchiving ? t('common.loading') : `${t('products.archiveSelected')} (${selectedCount})`}
               </Button>
               <Button variant="secondary" className="flex-1" disabled={bulkArchiving} onClick={() => setBulkArchiveStep(1)}>{t('common.cancel')}</Button>
             </div>
@@ -683,49 +703,61 @@ export default function ProductsPage() {
       </Modal>
 
       {/* Product modal */}
-      <Modal open={productModal} onClose={() => setProductModal(false)} title={editId ? t('products.edit') : t('products.add')} size="md">
+      <Modal open={productModal} onClose={() => setProductModal(false)} title={editId ? t('products.edit') : t('products.add')} size="lg">
         <div className="space-y-3">
           <Input
             label={t('products.barcode')}
             value={form.barcode}
             onChange={e => setForm(f => ({ ...f, barcode: e.target.value }))}
-            placeholder={copy.barcodeOptional}
+            placeholder={t('products.barcodeOptional')}
           />
           <Input label={t('products.name')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Select label={t('products.type')} value={form.productType} onChange={e => setForm(f => ({ ...f, productType: e.target.value }))} options={productTypeOptions} />
             <Select label={t('products.unit')} value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))} options={unitOptions} />
           </div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
-            <input
-              type="checkbox"
-              checked={form.quickAccess || !form.barcode.trim()}
-              disabled={!form.barcode.trim()}
-              onChange={e => setForm(f => ({ ...f, quickAccess: e.target.checked }))}
-              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-            />
-            <span>
-              <span className="block text-sm font-medium text-gray-800">⭐ {copy.quickTitle}</span>
-              <span className="mt-0.5 block text-xs text-gray-500">{copy.quickHint}</span>
-            </span>
-          </label>
-          <div className="grid grid-cols-2 gap-3">
+          {engine.features.quickAccess && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
+              <input
+                type="checkbox"
+                checked={form.quickAccess || !form.barcode.trim()}
+                disabled={!form.barcode.trim()}
+                onChange={e => setForm(f => ({ ...f, quickAccess: e.target.checked }))}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>
+                <span className="block text-sm font-medium text-gray-800">⭐ {t('products.quickTitle')}</span>
+                <span className="mt-0.5 block text-xs text-gray-500">{t('products.quickHint')}</span>
+              </span>
+            </label>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Input label={t('products.purchasePrice')} type="number" min="0" value={form.purchasePrice} onChange={e => setForm(f => ({ ...f, purchasePrice: e.target.value }))} />
             <Input label={t('products.salePrice')} type="number" min="0" value={form.salePrice} onChange={e => setForm(f => ({ ...f, salePrice: e.target.value }))} />
           </div>
           {isParts && (
             <div className="space-y-3 border-t border-dashed border-gray-200 pt-3">
-              <div className="text-xs font-mono uppercase tracking-widest text-indigo-500">{copy.autoPart}</div>
-              <div className="grid grid-cols-2 gap-3">
-                <Input label={copy.brand} value={form.brand} onChange={e => setForm(f => ({ ...f, brand: e.target.value }))} placeholder="GM / PMC / Lemforder" />
-                <Input label={copy.partNumber} value={form.partNumber} onChange={e => setForm(f => ({ ...f, partNumber: e.target.value }))} placeholder="96FD-2001-AB" />
+              <div className="text-xs font-mono uppercase tracking-widest text-indigo-500">{t('products.autoPart')}</div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Input label={t('products.brand')} value={form.brand} onChange={e => setForm(f => ({ ...f, brand: e.target.value }))} placeholder="GM / PMC / Lemforder" />
+                <Input label={t('products.partNumber')} value={form.partNumber} onChange={e => setForm(f => ({ ...f, partNumber: e.target.value }))} placeholder="96FD-2001-AB" />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Input label={copy.fitment} value={form.fitment} onChange={e => setForm(f => ({ ...f, fitment: e.target.value }))} placeholder="Nexia 2008-2016, Cobalt" />
-                <Input label={copy.shelf} value={form.shelf} onChange={e => setForm(f => ({ ...f, shelf: e.target.value }))} placeholder="A3-12" />
+              <Input label={t('products.fitment')} value={form.fitment} onChange={e => setForm(f => ({ ...f, fitment: e.target.value }))} placeholder="Nexia 2008-2016, Cobalt" />
+              <div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-3 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-sm font-semibold text-gray-800">{t('storage.location')}</div>
+                    {form.shelf && !location && (
+                      <div className="mt-0.5 text-xs text-gray-400">
+                        {t('storage.legacyHint')}: <span className="font-mono">{form.shelf}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <RackCellPicker racks={racks} value={location} onChange={setLocation} />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-sm font-medium text-gray-700">{copy.cross}</label>
+                <label className="text-sm font-medium text-gray-700">{t('products.cross')}</label>
                 <textarea
                   value={form.crossNumbers}
                   onChange={e => setForm(f => ({ ...f, crossNumbers: e.target.value }))}
@@ -747,7 +779,7 @@ export default function ProductsPage() {
       <Modal open={stockModal} onClose={() => setStockModal(false)} title={t('products.setStock')} size="sm">
         <div className="space-y-3">
           <Input label={t('products.quantity')} type="number" min="0" step="0.001" value={stockQty} onChange={e => setStockQty(e.target.value)} autoFocus />
-          <Input label={t('products.reason')} value={stockReason} onChange={e => setStockReason(e.target.value)} placeholder={copy.inventory} />
+          <Input label={t('products.reason')} value={stockReason} onChange={e => setStockReason(e.target.value)} placeholder={t('products.inventory')} />
           <div className="flex gap-3 pt-2">
             <Button onClick={saveStock} className="flex-1">{t('common.save')}</Button>
             <Button variant="secondary" onClick={() => setStockModal(false)} className="flex-1">{t('common.cancel')}</Button>
@@ -756,12 +788,12 @@ export default function ProductsPage() {
       </Modal>
 
       {/* Import preview modal */}
-      <Modal open={importModal} onClose={() => { setImportModal(false); setImportRows([]); }} title={copy.importPreview} size="lg">
+      <Modal open={importModal} onClose={() => { setImportModal(false); setImportRows([]); }} title={t('products.importPreview')} size="lg">
         <div className="space-y-4">
           <div className="flex gap-4 text-sm">
-            <span className="text-green-600 font-medium">✓ {importRows.filter(r => !r.error).length} {copy.ready}</span>
+            <span className="text-green-600 font-medium">✓ {importRows.filter(r => !r.error).length} {t('products.ready')}</span>
             {importRows.filter(r => r.error).length > 0 && (
-              <span className="text-red-500 font-medium">✕ {importRows.filter(r => r.error).length} {copy.errors}</span>
+              <span className="text-red-500 font-medium">✕ {importRows.filter(r => r.error).length} {t('products.errors')}</span>
             )}
           </div>
 

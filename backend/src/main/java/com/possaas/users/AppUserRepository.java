@@ -13,4 +13,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
   Optional<AppUser> findByPhone(String phone);
 
   boolean existsByPhone(String phone);
+
+  boolean existsByIdAndAuthVersionAndActiveTrue(UUID id, int authVersion);
 }

@@ -1,6 +1,7 @@
 package com.possaas.platform;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public record PlatformAccountResponse(
@@ -12,5 +13,7 @@ public record PlatformAccountResponse(
     long memberCount,
     String ownerEmail,
     String ownerName,
-    Instant createdAt
+    Instant createdAt,
+    /** Последний оплаченный день включительно; null — бессрочно. */
+    LocalDate paidUntil
 ) {}

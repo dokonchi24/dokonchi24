@@ -2,14 +2,14 @@
 
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Session } from '@/lib/types';
-import { getSession, saveSession, clearSession } from '@/lib/auth';
+import type { Session, StoreEngine } from '@/lib/types';
+import { getSession, saveSession, clearSession, getPlatformSession } from '@/lib/auth';
 
 interface AuthContextValue {
   session: Session | null;
-  login: (session: Session) => void;
+  login: (session: Session, destination?: string) => void;
   logout: () => void;
-  updateStore: (storeId: string, storeName: string) => void;
+  updateStore: (storeId: string, storeName: string, storeEngine?: StoreEngine) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -18,22 +18,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(() => getSession());
   const router = useRouter();
 
-  const login = useCallback((s: Session) => {
+  const login = useCallback((s: Session, destination = '/pos') => {
     saveSession(s);
     setSession(s);
-    router.push('/pos');
+    router.push(destination);
   }, [router]);
 
   const logout = useCallback(() => {
+    const returnToPlatform = Boolean(session?.platformAdmin && getPlatformSession());
     clearSession();
     setSession(null);
-    router.push('/login');
-  }, [router]);
+    router.push(returnToPlatform ? '/platform' : '/login');
+  }, [router, session?.platformAdmin]);
 
-  const updateStore = useCallback((storeId: string, storeName: string) => {
+  const updateStore = useCallback((storeId: string, storeName: string, storeEngine?: StoreEngine) => {
     setSession(prev => {
       if (!prev) return prev;
-      const updated = { ...prev, storeId, storeName };
+      const updated = { ...prev, storeId, storeName, storeEngine: storeEngine ?? prev.storeEngine };
       saveSession(updated);
       return updated;
     });
@@ -44,6 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+/** Сессия без падения вне провайдера — нужна словарю движка. */
+export function useOptionalSession() {
+  return useContext(AuthContext)?.session ?? null;
 }
 
 export function useAuth() {

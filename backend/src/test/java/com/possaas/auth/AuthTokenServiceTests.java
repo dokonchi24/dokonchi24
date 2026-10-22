@@ -25,6 +25,7 @@ class AuthTokenServiceTests {
         UserRole.MANAGER,
         "admin@example.com",
         false,
+        2,
         storeId);
 
     Optional<AuthPrincipal> parsed = tokenService.parse(tokenService.issue(principal));
@@ -41,6 +42,7 @@ class AuthTokenServiceTests {
         UserRole.OWNER,
         "owner@example.com",
         false,
+        0,
         null);
 
     String token = tokenService.issue(principal);

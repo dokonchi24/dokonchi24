@@ -9,6 +9,8 @@ public record CustomerResponse(
     String phone,
     String notes,
     boolean smsConsent,
+    boolean wholesale,
+    java.math.BigDecimal creditLimit,
     boolean active,
     Instant createdAt
 ) {
@@ -19,6 +21,8 @@ public record CustomerResponse(
         customer.getPhone(),
         customer.getNotes(),
         customer.isSmsConsent(),
+        customer.isWholesale(),
+        customer.getCreditLimit(),
         customer.isActive(),
         customer.getCreatedAt());
   }

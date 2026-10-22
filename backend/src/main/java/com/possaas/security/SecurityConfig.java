@@ -1,6 +1,7 @@
 package com.possaas.security;
 
 import com.possaas.auth.BearerTokenAuthenticationFilter;
+import com.possaas.platform.PlatformHttpErrorLoggingFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -34,7 +35,8 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain securityFilterChain(
       HttpSecurity http,
-      BearerTokenAuthenticationFilter bearerTokenAuthenticationFilter) throws Exception {
+      BearerTokenAuthenticationFilter bearerTokenAuthenticationFilter,
+      PlatformHttpErrorLoggingFilter platformHttpErrorLoggingFilter) throws Exception {
     return http
         .cors(cors -> cors.configurationSource(corsConfigurationSource()))
         .csrf(csrf -> csrf.disable())
@@ -48,6 +50,7 @@ public class SecurityConfig {
             .requestMatchers("/api/**").authenticated()
             .anyRequest().authenticated())
         .addFilterBefore(bearerTokenAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+        .addFilterAfter(platformHttpErrorLoggingFilter, BearerTokenAuthenticationFilter.class)
         .build();
   }
 

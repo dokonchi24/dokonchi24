@@ -1,5 +1,7 @@
 package com.possaas.auth;
 
+import com.possaas.accounts.AccountRepository;
+import com.possaas.users.AppUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,9 +27,19 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
       "^/api/accounts/[0-9a-fA-F-]{36}/stores/([0-9a-fA-F-]{36})(?:/.*)?$");
 
   private final AuthTokenService tokenService;
+  private final AccountRepository accountRepository;
+  private final AppUserRepository userRepository;
+  private final com.possaas.stores.StoreRepository storeRepository;
 
-  public BearerTokenAuthenticationFilter(AuthTokenService tokenService) {
+  public BearerTokenAuthenticationFilter(
+      AuthTokenService tokenService,
+      AccountRepository accountRepository,
+      AppUserRepository userRepository,
+      com.possaas.stores.StoreRepository storeRepository) {
     this.tokenService = tokenService;
+    this.accountRepository = accountRepository;
+    this.userRepository = userRepository;
+    this.storeRepository = storeRepository;
   }
 
   @Override
@@ -56,6 +68,14 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
     }
 
     AuthPrincipal principal = maybePrincipal.get();
+    if (!userRepository.existsByIdAndAuthVersionAndActiveTrue(principal.userId(), principal.authVersion())) {
+      response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Session revoked");
+      return;
+    }
+    if (!isActiveAccount(principal)) {
+      response.sendError(HttpServletResponse.SC_FORBIDDEN, "Account suspended");
+      return;
+    }
     if (!isAllowedTenantPath(principal, request.getRequestURI())) {
       response.sendError(HttpServletResponse.SC_FORBIDDEN, "Forbidden tenant scope");
       return;
@@ -77,6 +97,12 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
     SecurityContextHolder.getContext().setAuthentication(authentication);
 
     filterChain.doFilter(request, response);
+  }
+
+  private boolean isActiveAccount(AuthPrincipal principal) {
+    return principal.platformAdmin()
+        || principal.accountId() == null
+        || accountRepository.existsByIdAndStatusIgnoreCase(principal.accountId(), "ACTIVE");
   }
 
   private boolean isAllowedTenantPath(AuthPrincipal principal, String path) {
@@ -104,7 +130,7 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
    * enforced server-side against the store baked into the token at login.
    */
   private boolean isAllowedStorePath(AuthPrincipal principal, String path) {
-    if (principal.platformAdmin() || principal.assignedStoreId() == null) {
+    if (principal.platformAdmin()) {
       return true;
     }
 
@@ -114,7 +140,10 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
     }
 
     UUID pathStoreId = UUID.fromString(storeMatcher.group(1));
-    return principal.assignedStoreId().equals(pathStoreId);
+    if (!storeRepository.existsByIdAndStatusIgnoreCase(pathStoreId, "ACTIVE")) {
+      return false;
+    }
+    return principal.assignedStoreId() == null || principal.assignedStoreId().equals(pathStoreId);
   }
 
   private boolean isAllowedRole(AuthPrincipal principal, String method, String path) {
@@ -138,7 +167,24 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
       return isOwnerOrManager(principal);
     }
 
+    // Адрес хранения назначают прямо с кассы, поэтому кассиру он доступен,
+    // в отличие от остальных операций над товарами.
+    if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/products/[0-9a-fA-F-]{36}/location$")) {
+      if (!"PATCH".equalsIgnoreCase(method)) {
+        return isOwnerOrManager(principal);
+      }
+      return switch (principal.role()) {
+        case OWNER, MANAGER, CASHIER -> true;
+        case ACCOUNTANT -> false;
+      };
+    }
+
     if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/products(?:/.*)?$")) {
+      return isRead(method) || isOwnerOrManager(principal);
+    }
+
+    // Схему стеллажей читают все (её рисует касса), настраивают — владелец и управляющий
+    if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/storage-racks(?:/.*)?$")) {
       return isRead(method) || isOwnerOrManager(principal);
     }
 
@@ -159,6 +205,19 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
         };
       }
       return isOwnerOrManager(principal);
+    }
+
+    // Заказы под клиента ведёт та же смена, что стоит за кассой (движок AUTO_PARTS).
+    if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/customer-orders(?:/.*)?$")) {
+      if (isRead(method)) {
+        return switch (principal.role()) {
+          case OWNER, MANAGER, ACCOUNTANT, CASHIER -> true;
+        };
+      }
+      return switch (principal.role()) {
+        case OWNER, MANAGER, CASHIER -> true;
+        case ACCOUNTANT -> false;
+      };
     }
 
     if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/customers(?:/.*)?$")) {

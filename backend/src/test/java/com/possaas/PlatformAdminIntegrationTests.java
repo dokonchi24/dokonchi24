@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -37,7 +38,7 @@ class PlatformAdminIntegrationTests {
   private PasswordEncoder passwordEncoder;
 
   @Test
-  void platformAdminCanListAndUpdateAnyAccountPlan() throws Exception {
+  void platformAdminCanManageAndOpenAnyAccount() throws Exception {
     AppUser admin = new AppUser();
     admin.setEmail("platform-admin@example.com");
     admin.setName("Platform Admin");
@@ -66,8 +67,12 @@ class PlatformAdminIntegrationTests {
         }
         """, 201);
     String accountId = ownerAuth.get("accountId").asText();
+    String storeId = ownerAuth.get("storeId").asText();
+    String ownerToken = ownerAuth.get("token").asText();
 
-    JsonNode accounts = getJson("/api/platform/accounts", adminToken, 200);
+    JsonNode accountPage = getJson("/api/platform/accounts?query=Plan&page=0&size=10", adminToken, 200);
+    assertThat(accountPage.get("total").asLong()).isPositive();
+    JsonNode accounts = accountPage.get("items");
     boolean found = false;
     for (JsonNode acc : accounts) {
       if (acc.get("id").asText().equals(accountId)) {
@@ -81,6 +86,55 @@ class PlatformAdminIntegrationTests {
         {"plan":"PRO"}
         """, 200);
     assertThat(updated.get("plan").asText()).isEqualTo("PRO");
+
+    JsonNode details = getJson("/api/platform/accounts/" + accountId, adminToken, 200);
+    assertThat(details.get("account").get("id").asText()).isEqualTo(accountId);
+    assertThat(details.get("stores")).hasSize(1);
+    assertThat(details.get("stores").get(0).get("id").asText()).isEqualTo(storeId);
+    assertThat(details.get("members")).hasSize(1);
+    assertThat(details.get("members").get(0).get("role").asText()).isEqualTo("OWNER");
+    assertThat(details.get("metrics").get("productCount").asLong()).isZero();
+
+    JsonNode nickname = putJson("/api/platform/accounts/" + accountId + "/stores/" + storeId + "/nickname",
+        adminToken, "{\"nickname\":\"My private label\"}", 200);
+    assertThat(nickname.get("nickname").asText()).isEqualTo("My private label");
+    JsonNode tenantStores = getJson("/api/accounts/" + accountId + "/stores", ownerToken, 200);
+    assertThat(tenantStores.get(0).has("nickname")).isFalse();
+
+    JsonNode billing = postJson("/api/platform/accounts/" + accountId + "/billing", adminToken, """
+        {"amount":250000,"currency":"UZS","status":"PAID","note":"Manual payment"}
+        """, 201);
+    assertThat(billing.get("amount").asLong()).isEqualTo(250000);
+
+    JsonNode audit = getJson("/api/platform/audit?accountId=" + accountId, adminToken, 200);
+    assertThat(audit.get("items").size()).isGreaterThanOrEqualTo(3);
+    assertThat(getJson("/api/platform/system", adminToken, 200).get("database").asText()).isEqualTo("UP");
+
+    // The platform token can open the regular tenant APIs without impersonating an owner token.
+    getJson("/api/accounts/" + accountId + "/stores/" + storeId + "/products", adminToken, 200);
+
+    JsonNode suspended = patchJson("/api/platform/accounts/" + accountId + "/status", adminToken, """
+        {"status":"SUSPENDED"}
+        """, 200);
+    assertThat(suspended.get("status").asText()).isEqualTo("SUSPENDED");
+
+    // Suspension is immediate for existing tenant tokens, while platform support retains access.
+    mockMvc.perform(get("/api/accounts/" + accountId + "/stores/" + storeId + "/products")
+            .header("Authorization", "Bearer " + ownerToken))
+        .andExpect(status().isForbidden());
+    postJson("/api/auth/login", null, """
+        {
+          "email":"plan-owner@example.com",
+          "password":"change-me-12345"
+        }
+        """, 403);
+    getJson("/api/accounts/" + accountId + "/stores/" + storeId + "/products", adminToken, 200);
+
+    JsonNode reactivated = patchJson("/api/platform/accounts/" + accountId + "/status", adminToken, """
+        {"status":"ACTIVE"}
+        """, 200);
+    assertThat(reactivated.get("status").asText()).isEqualTo("ACTIVE");
+    getJson("/api/accounts/" + accountId + "/stores/" + storeId + "/products", ownerToken, 200);
   }
 
   @Test
@@ -177,6 +231,18 @@ class PlatformAdminIntegrationTests {
 
   private JsonNode patchJson(String path, String token, String body, int status) throws Exception {
     String response = mockMvc.perform(patch(path)
+            .header("Authorization", "Bearer " + token)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body))
+        .andExpect(status().is(status))
+        .andReturn()
+        .getResponse()
+        .getContentAsString();
+    return objectMapper.readTree(response);
+  }
+
+  private JsonNode putJson(String path, String token, String body, int status) throws Exception {
+    String response = mockMvc.perform(put(path)
             .header("Authorization", "Bearer " + token)
             .contentType(MediaType.APPLICATION_JSON)
             .content(body))

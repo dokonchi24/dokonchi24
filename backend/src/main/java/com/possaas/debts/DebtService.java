@@ -130,6 +130,40 @@ public class DebtService {
     return debt;
   }
 
+  /** Непогашенный долг клиента по аккаунту. */
+  @Transactional(readOnly = true)
+  public BigDecimal outstandingForCustomer(UUID accountId, UUID customerId) {
+    return money(debtRepository.sumOutstandingByCustomer(accountId, customerId, DebtStatus.ACTIVE));
+  }
+
+  /**
+   * Лимит долга клиента (движок AUTO_PARTS): непогашенное плюс новая сумма не должны его
+   * превышать. Лимит не задан — проверки нет, поэтому для существующих клиентов ничего не меняется.
+   */
+  @Transactional(readOnly = true)
+  public void ensureWithinCreditLimit(UUID accountId, Customer customer, BigDecimal newOutstanding) {
+    BigDecimal limit = customer.getCreditLimit();
+    if (limit == null) {
+      return;
+    }
+    BigDecimal current = outstandingForCustomer(accountId, customer.getId());
+    BigDecimal projected = money(current.add(newOutstanding));
+    if (projected.compareTo(money(limit)) > 0) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT,
+          "Credit limit exceeded for %s: limit %s, current debt %s, this sale adds %s"
+              .formatted(customer.getFullName(), money(limit), current, money(newOutstanding)));
+    }
+  }
+
+  /** Есть ли по чеку непогашенный (не отменённый) долг — частичный возврат такого чека запрещён. */
+  @Transactional(readOnly = true)
+  public boolean hasOpenDebt(UUID accountId, UUID storeId, UUID saleId) {
+    return debtRepository.findByAccountIdAndStoreIdAndSaleId(accountId, storeId, saleId)
+        .filter(debt -> debt.getStatus() != DebtStatus.CANCELLED)
+        .isPresent();
+  }
+
   @Transactional
   public void cancelForReturn(UUID accountId, UUID storeId, UUID saleId) {
     debtRepository.findByAccountIdAndStoreIdAndSaleId(accountId, storeId, saleId).ifPresent(debt -> {
