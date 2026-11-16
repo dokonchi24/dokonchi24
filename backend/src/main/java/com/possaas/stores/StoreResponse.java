@@ -10,6 +10,14 @@ public record StoreResponse(
     String address,
     String timezone,
     StoreEngine engine,
+    String phone,
+    java.math.BigDecimal latitude,
+    java.math.BigDecimal longitude,
+    java.time.LocalTime opensAt,
+    java.time.LocalTime closesAt,
+    boolean temporarilyClosed,
+    boolean publicVisible,
+    Boolean openNow,
     Instant createdAt,
     Instant updatedAt
 ) {
@@ -22,6 +30,14 @@ public record StoreResponse(
         store.getAddress(),
         store.getTimezone(),
         store.getEngine(),
+        store.getPhone(),
+        store.getLatitude(),
+        store.getLongitude(),
+        store.getOpensAt(),
+        store.getClosesAt(),
+        store.isTemporarilyClosed(),
+        store.isPublicVisible(),
+        store.openNow(),
         store.getCreatedAt(),
         store.getUpdatedAt());
   }

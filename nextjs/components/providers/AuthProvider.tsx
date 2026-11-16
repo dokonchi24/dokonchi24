@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Session, StoreEngine } from '@/lib/types';
-import { getSession, saveSession, clearSession, getPlatformSession } from '@/lib/auth';
+import { getSession, saveSession, clearSession, getPlatformSession, rememberStore } from '@/lib/auth';
 
 interface AuthContextValue {
   session: Session | null;
@@ -36,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!prev) return prev;
       const updated = { ...prev, storeId, storeName, storeEngine: storeEngine ?? prev.storeEngine };
       saveSession(updated);
+      rememberStore(prev.userId, prev.accountId, storeId);
       return updated;
     });
   }, []);

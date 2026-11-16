@@ -6,7 +6,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useNotice } from '@/components/layout/Notice';
 import type { Session } from '@/lib/types';
 import { useLang } from '@/components/providers/LangProvider';
-import { savePlatformSession } from '@/lib/auth';
+import { applyPreferredStore, savePlatformSession } from '@/lib/auth';
 import { useRouter } from 'next/navigation';
 
 export function GoogleButton() {
@@ -50,7 +50,7 @@ export function GoogleButton() {
               }[lang];
               show(message, 'warning');
             }
-            login(session);
+            login(await applyPreferredStore(session));
           } catch (err) {
             show((err as Error).message || t('auth.googleError'), 'error');
           }

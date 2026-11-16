@@ -55,6 +55,22 @@ public class StoreService {
     return value.trim();
   }
 
+  /** Витрина: телефон, место на карте, часы работы и сам факт показа покупателям. */
+  @Transactional
+  public StoreResponse updateStorefront(UUID accountId, UUID storeId, StorefrontRequest request) {
+    Store store = storeRepository.findByIdAndAccountId(storeId, accountId)
+        .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND, "Store not found"));
+    store.setPhone(trimToNull(request.phone()));
+    store.setLatitude(request.latitude());
+    store.setLongitude(request.longitude());
+    store.setOpensAt(request.opensAt());
+    store.setClosesAt(request.closesAt());
+    store.setTemporarilyClosed(request.temporarilyClosed());
+    store.setPublicVisible(request.publicVisible());
+    return StoreResponse.from(storeRepository.saveAndFlush(store));
+  }
+
   private String trimToDefault(String value, String defaultValue) {
     if (value == null || value.trim().isEmpty()) {
       return defaultValue;

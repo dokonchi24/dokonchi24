@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { setCartSize } from '@/lib/cartGuard';
 import type { CartItem, InventoryItem, PriceTier } from '@/lib/types';
 
 /** Товар, для которого открыт модал ввода веса/количества. */
@@ -89,6 +90,12 @@ export function usePosCart() {
     setCart([]);
     setDiscount(0);
   }
+
+  // Переключатель магазинов должен знать, что чек не пустой
+  useEffect(() => {
+    setCartSize(cart.length);
+    return () => setCartSize(0);
+  }, [cart.length]);
 
   const subtotal = cart.reduce((s, c) => s + c.salePrice * c.quantity, 0);
   const total = Math.max(0, subtotal - discount);

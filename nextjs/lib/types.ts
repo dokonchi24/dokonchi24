@@ -175,7 +175,50 @@ export interface Store {
   address?: string;
   timezone: string;
   engine: StoreEngine;
+  // витрина в мобильном приложении
+  phone?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  opensAt?: string | null;
+  closesAt?: string | null;
+  temporarilyClosed?: boolean;
+  publicVisible?: boolean;
+  openNow?: boolean | null;
   createdAt: string;
+}
+
+/** Карточка магазина на витрине — отдаётся без авторизации. */
+export interface PublicStore {
+  id: string;
+  name: string;
+  engine: StoreEngine;
+  address: string | null;
+  phone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  opensAt: string | null;
+  closesAt: string | null;
+  openNow: boolean | null;
+}
+
+export interface PublicProduct {
+  productId: string;
+  name: string;
+  barcode: string | null;
+  brand: string | null;
+  partNumber: string | null;
+  fitment: string | null;
+  salePrice: number;
+  quantity: number;
+  inStock: boolean;
+}
+
+export interface PublicProductPage {
+  items: PublicProduct[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
 }
 
 export interface Member {

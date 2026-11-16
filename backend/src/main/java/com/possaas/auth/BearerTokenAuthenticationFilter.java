@@ -46,6 +46,7 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
   protected boolean shouldNotFilter(HttpServletRequest request) {
     String path = request.getRequestURI();
     return path.startsWith("/api/auth/")
+        || path.startsWith("/api/public/")
         || path.startsWith("/actuator/")
         || "OPTIONS".equalsIgnoreCase(request.getMethod());
   }

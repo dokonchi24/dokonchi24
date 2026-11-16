@@ -26,4 +26,7 @@ public interface StoreRepository extends JpaRepository<Store, UUID> {
   long countByStatus(String status);
 
   long countByCreatedAtAfter(java.time.Instant moment);
+
+  /** Магазины, открытые владельцем для показа в приложении. */
+  java.util.List<Store> findByPublicVisibleTrueAndStatusIgnoreCase(String status);
 }

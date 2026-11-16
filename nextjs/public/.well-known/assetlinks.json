@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uz.dokonchi24.app",
+      "sha256_cert_fingerprints": ["0A:67:60:2B:3C:58:D5:3D:DF:C3:45:AB:EC:80:81:AF:8B:FB:82:F4:1A:F0:F4:5E:B7:BA:71:CD:75:BC:4A:E8"]
+    }
+  }
+]

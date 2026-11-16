@@ -7,7 +7,7 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useNotice } from '@/components/layout/Notice';
 import { api } from '@/lib/api';
 import type { Session } from '@/lib/types';
-import { savePlatformSession } from '@/lib/auth';
+import { applyPreferredStore, savePlatformSession } from '@/lib/auth';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { GoogleButton } from '@/components/auth/GoogleButton';
@@ -54,7 +54,7 @@ export default function LoginPage() {
         paidUntil: auth.paidUntil,
         storeLocked: auth.storeLocked,
       };
-      login(session);
+      login(await applyPreferredStore(session));
     } catch (err) {
       show((err as Error).message || t('common.error'), 'error');
     } finally {

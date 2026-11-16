@@ -6,6 +6,8 @@ import type {
   CustomerOrder,
   CustomerOrderPage,
   PartsSearchItem,
+  PublicProductPage,
+  PublicStore,
   PriceTier,
   ReturnReason,
   Sale,
@@ -102,6 +104,20 @@ async function request<T>(
 }
 
 export const api = {
+  /** Витрина для покупателя: без токена, только опубликованные магазины. */
+  publicShops: {
+    stores(): Promise<PublicStore[]> {
+      return request('/api/public/stores');
+    },
+    store(storeId: string): Promise<PublicStore> {
+      return request(`/api/public/stores/${storeId}`);
+    },
+    products(storeId: string, query = '', page = 0, size = 30): Promise<PublicProductPage> {
+      const params = new URLSearchParams({ query, page: String(page), size: String(size) });
+      return request(`/api/public/stores/${storeId}/products?${params}`);
+    },
+  },
+
   auth: {
     // SMS/OTP: отключено — раскомментировать когда Eskiz аккаунт будет одобрен
     // sendOtp(phone: string): Promise<{ sent: boolean; devCode?: string }> {
@@ -143,6 +159,24 @@ export const api = {
     },
     create(accountId: string, token: string, payload: { name: string; address?: string; timezone?: string }): Promise<Store> {
       return request(`/api/accounts/${accountId}/stores`, { method: 'POST', body: payload, token });
+    },
+    updateStorefront(
+      accountId: string,
+      storeId: string,
+      token: string,
+      payload: {
+        phone?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
+        opensAt?: string | null;
+        closesAt?: string | null;
+        temporarilyClosed: boolean;
+        publicVisible: boolean;
+      }
+    ): Promise<Store> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/storefront`, {
+        method: 'PUT', body: payload, token,
+      });
     },
   },
 

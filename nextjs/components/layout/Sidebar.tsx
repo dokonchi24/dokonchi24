@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { useLang } from '@/components/providers/LangProvider';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
+import { StoreSwitcher } from '@/components/layout/StoreSwitcher';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { useEngine } from '@/hooks/useEngine';
@@ -163,22 +164,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           </div>
         </div>
 
-        {/* Store badge */}
-        {session?.storeName && (
-          <div className="px-6 py-3 border-b border-white/[0.08]">
-            <div className="font-mono text-[10px] uppercase tracking-[0.2em] mb-1 text-white/35">{t('common.store')}</div>
-            <div className="text-sm font-medium truncate text-white/85 flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />
-              {session.storeName}
-            </div>
-            {engine.label && engine.icon && (
-              <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2 py-0.5 text-[11px] font-medium text-white/70">
-                <span aria-hidden="true">{engine.icon}</span>
-                {engine.label[lang]}
-              </div>
-            )}
-          </div>
-        )}
+        {/* Store badge / переключатель магазинов */}
+        <StoreSwitcher />
 
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 space-y-0.5">

@@ -44,6 +44,31 @@ public class Store {
   @Column(nullable = false, length = 32)
   private String status = "ACTIVE";
 
+  // ---- публичная витрина в мобильном приложении ----
+
+  @Column(length = 32)
+  private String phone;
+
+  @Column(precision = 9, scale = 6)
+  private java.math.BigDecimal latitude;
+
+  @Column(precision = 9, scale = 6)
+  private java.math.BigDecimal longitude;
+
+  @Column(name = "opens_at")
+  private java.time.LocalTime opensAt;
+
+  @Column(name = "closes_at")
+  private java.time.LocalTime closesAt;
+
+  /** «Ушёл на обед»: закрывает магазин вручную, не трогая часы работы. */
+  @Column(name = "temporarily_closed", nullable = false)
+  private boolean temporarilyClosed = false;
+
+  /** Показывать магазин покупателям. Включает только владелец, по умолчанию выключено. */
+  @Column(name = "public_visible", nullable = false)
+  private boolean publicVisible = false;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -102,6 +127,78 @@ public class Store {
 
   public void setStatus(String status) {
     this.status = status;
+  }
+
+  public String getPhone() {
+    return phone;
+  }
+
+  public void setPhone(String phone) {
+    this.phone = phone;
+  }
+
+  public java.math.BigDecimal getLatitude() {
+    return latitude;
+  }
+
+  public void setLatitude(java.math.BigDecimal latitude) {
+    this.latitude = latitude;
+  }
+
+  public java.math.BigDecimal getLongitude() {
+    return longitude;
+  }
+
+  public void setLongitude(java.math.BigDecimal longitude) {
+    this.longitude = longitude;
+  }
+
+  public java.time.LocalTime getOpensAt() {
+    return opensAt;
+  }
+
+  public void setOpensAt(java.time.LocalTime opensAt) {
+    this.opensAt = opensAt;
+  }
+
+  public java.time.LocalTime getClosesAt() {
+    return closesAt;
+  }
+
+  public void setClosesAt(java.time.LocalTime closesAt) {
+    this.closesAt = closesAt;
+  }
+
+  public boolean isTemporarilyClosed() {
+    return temporarilyClosed;
+  }
+
+  public void setTemporarilyClosed(boolean temporarilyClosed) {
+    this.temporarilyClosed = temporarilyClosed;
+  }
+
+  public boolean isPublicVisible() {
+    return publicVisible;
+  }
+
+  public void setPublicVisible(boolean publicVisible) {
+    this.publicVisible = publicVisible;
+  }
+
+  /** Открыт ли магазин сейчас. null — часы работы не заданы. */
+  public Boolean openNow() {
+    if (temporarilyClosed) {
+      return false;
+    }
+    if (opensAt == null || closesAt == null) {
+      return null;
+    }
+    java.time.LocalTime now = java.time.LocalTime.now(java.time.ZoneId.of(timezone));
+    if (closesAt.isAfter(opensAt)) {
+      return !now.isBefore(opensAt) && now.isBefore(closesAt);
+    }
+    // магазин работает за полночь
+    return !now.isBefore(opensAt) || now.isBefore(closesAt);
   }
 
   public Instant getCreatedAt() {

@@ -43,6 +43,12 @@ export default function SettingsPage() {
   const [memberModal, setMemberModal] = useState(false);
   const [memberForm, setMemberForm] = useState({ name: '', email: '', password: '', role: 'CASHIER', storeId: '' });
 
+  const [storefront, setStorefront] = useState({
+    phone: '', latitude: '', longitude: '', opensAt: '', closesAt: '',
+    temporarilyClosed: false, publicVisible: false,
+  });
+  const [storefrontSaving, setStorefrontSaving] = useState(false);
+
   const [rackModal, setRackModal] = useState(false);
   const [rackEditId, setRackEditId] = useState<string | null>(null);
   const [rackForm, setRackForm] = useState<RackForm>(emptyRackForm);
@@ -50,6 +56,49 @@ export default function SettingsPage() {
 
   const canManage = isOwnerOrManager(session);
   const isParts = session?.storeEngine === 'AUTO_PARTS';
+
+  const currentStore = stores.find(store => store.id === session?.storeId);
+  const storefrontKey = currentStore
+    ? `${currentStore.id}|${currentStore.publicVisible}|${currentStore.phone ?? ''}`
+    : '';
+  useEffect(() => {
+    if (!currentStore) return;
+    const timer = window.setTimeout(() => {
+      setStorefront({
+        phone: currentStore.phone ?? '',
+        latitude: currentStore.latitude != null ? String(currentStore.latitude) : '',
+        longitude: currentStore.longitude != null ? String(currentStore.longitude) : '',
+        opensAt: currentStore.opensAt ? currentStore.opensAt.slice(0, 5) : '',
+        closesAt: currentStore.closesAt ? currentStore.closesAt.slice(0, 5) : '',
+        temporarilyClosed: Boolean(currentStore.temporarilyClosed),
+        publicVisible: Boolean(currentStore.publicVisible),
+      });
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storefrontKey]);
+
+  async function saveStorefront() {
+    if (!session?.accountId || !session.storeId) return;
+    setStorefrontSaving(true);
+    try {
+      await api.stores.updateStorefront(session.accountId, session.storeId, session.token, {
+        phone: storefront.phone.trim() || null,
+        latitude: storefront.latitude ? Number(storefront.latitude) : null,
+        longitude: storefront.longitude ? Number(storefront.longitude) : null,
+        opensAt: storefront.opensAt ? `${storefront.opensAt}:00` : null,
+        closesAt: storefront.closesAt ? `${storefront.closesAt}:00` : null,
+        temporarilyClosed: storefront.temporarilyClosed,
+        publicVisible: storefront.publicVisible,
+      });
+      show(t('settings.storefrontSaved'), 'success');
+      await load();
+    } catch (err) {
+      show((err as Error).message, 'error');
+    } finally {
+      setStorefrontSaving(false);
+    }
+  }
 
   const load = useCallback(async () => {
     if (!session?.accountId) return;
@@ -229,6 +278,76 @@ export default function SettingsPage() {
           ))}
         </div>
       </section>
+
+      {/* Витрина в мобильном приложении */}
+      {canManage && (
+        <section>
+          <h2 className="text-base font-medium text-gray-700">{t('settings.storefront')}</h2>
+          <p className="mt-0.5 mb-3 text-sm text-gray-400">{t('settings.storefrontHint')}</p>
+
+          <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={storefront.publicVisible}
+                onChange={event => setStorefront(form => ({ ...form, publicVisible: event.target.checked }))}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span className="text-sm font-medium text-gray-800">{t('settings.publicVisible')}</span>
+            </label>
+
+            <label className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                checked={storefront.temporarilyClosed}
+                onChange={event => setStorefront(form => ({ ...form, temporarilyClosed: event.target.checked }))}
+                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span className="text-sm font-medium text-gray-800">{t('settings.temporarilyClosed')}</span>
+            </label>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Input
+                label={t('settings.phone')}
+                value={storefront.phone}
+                onChange={event => setStorefront(form => ({ ...form, phone: event.target.value }))}
+                placeholder="+998 90 123 45 67"
+              />
+              <Input
+                label={t('settings.opensAt')}
+                type="time"
+                value={storefront.opensAt}
+                onChange={event => setStorefront(form => ({ ...form, opensAt: event.target.value }))}
+              />
+              <Input
+                label={t('settings.closesAt')}
+                type="time"
+                value={storefront.closesAt}
+                onChange={event => setStorefront(form => ({ ...form, closesAt: event.target.value }))}
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input
+                label={t('settings.coords')}
+                value={storefront.latitude}
+                onChange={event => setStorefront(form => ({ ...form, latitude: event.target.value }))}
+                placeholder="41.311081"
+              />
+              <Input
+                label="&nbsp;"
+                value={storefront.longitude}
+                onChange={event => setStorefront(form => ({ ...form, longitude: event.target.value }))}
+                placeholder="69.240562"
+              />
+            </div>
+
+            <Button onClick={saveStorefront} disabled={storefrontSaving}>
+              {storefrontSaving ? t('common.loading') : t('products.save')}
+            </Button>
+          </div>
+        </section>
+      )}
 
       {/* Storage racks — only for auto-parts stores */}
       {isParts && canManage && (
