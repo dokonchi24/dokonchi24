@@ -26,6 +26,10 @@ services:
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       DATABASE_USERNAME: ${POSTGRES_USER}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      # Без своих секретов бэкенд подписывал бы токены публичным дефолтом из
+      # исходников, поэтому compose отказывается стартовать, пока их нет в .env.
+      APP_AUTH_TOKEN_SECRET: "${APP_AUTH_TOKEN_SECRET:?нет в .env, сгенерируйте через openssl rand -base64 48}"
+      APP_BUYER_TOKEN_SECRET: "${APP_BUYER_TOKEN_SECRET:?нет в .env, сгенерируйте через openssl rand -base64 48}"
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
       SMTP_PORT: ${SMTP_PORT:-587}

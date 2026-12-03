@@ -11,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +23,11 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class BuyerTokenService {
+
+  private static final Logger log = LoggerFactory.getLogger(BuyerTokenService.class);
+
+  /** Дефолт из исходников — он публичный, поэтому в проде обязателен свой секрет. */
+  static final String INSECURE_DEFAULT_SECRET = "dev-only-change-me-buyer";
 
   private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
   private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
@@ -36,6 +43,11 @@ public class BuyerTokenService {
     this.objectMapper = objectMapper;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
     this.ttlSeconds = ttlSeconds;
+    if (INSECURE_DEFAULT_SECRET.equals(secret)) {
+      log.error(
+          "app.buyer.token-secret не задан, подпись идёт публичным дефолтом из исходников. "
+              + "Чужую сессию покупателя можно подделать. Задайте APP_BUYER_TOKEN_SECRET.");
+    }
   }
 
   public String issue(AppBuyer buyer) {

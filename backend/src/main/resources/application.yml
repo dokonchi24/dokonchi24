@@ -36,6 +36,12 @@ server:
     include-message: always
 
 app:
+  # Секреты подписи токенов. Дефолты годятся только для локальной разработки и тестов:
+  # они лежат в публичном репозитории, поэтому прод обязан задать свои через окружение.
+  auth:
+    token-secret: ${APP_AUTH_TOKEN_SECRET:dev-only-change-me}
+  buyer:
+    token-secret: ${APP_BUYER_TOKEN_SECRET:dev-only-change-me-buyer}
   password-reset:
     email-enabled: ${PASSWORD_RESET_EMAIL_ENABLED:false}
     from: ${PASSWORD_RESET_FROM:${SMTP_USERNAME:}}

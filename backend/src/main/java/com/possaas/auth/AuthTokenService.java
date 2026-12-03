@@ -12,11 +12,18 @@ import java.util.Optional;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AuthTokenService {
+
+  private static final Logger log = LoggerFactory.getLogger(AuthTokenService.class);
+
+  /** Дефолт из исходников — он публичный, поэтому в проде обязателен свой секрет. */
+  static final String INSECURE_DEFAULT_SECRET = "dev-only-change-me";
 
   private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
   private static final Base64.Decoder DECODER = Base64.getUrlDecoder();
@@ -32,6 +39,13 @@ public class AuthTokenService {
     this.objectMapper = objectMapper;
     this.secret = secret.getBytes(StandardCharsets.UTF_8);
     this.ttlSeconds = ttlSeconds;
+    if (INSECURE_DEFAULT_SECRET.equals(secret)) {
+      log.error(
+          "app.auth.token-secret не задан, подпись идёт публичным дефолтом из исходников. "
+              + "Любой зарегистрированный пользователь может переподписать свой токен с "
+              + "platformAdmin=true и получить доступ ко всем аккаунтам. "
+              + "Задайте APP_AUTH_TOKEN_SECRET.");
+    }
   }
 
   public String issue(AuthPrincipal principal) {
