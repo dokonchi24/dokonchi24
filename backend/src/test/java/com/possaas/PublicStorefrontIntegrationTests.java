@@ -64,12 +64,18 @@ class PublicStorefrontIntegrationTests {
 
     JsonNode stores = getPublic("/api/public/stores");
     assertThat(stores).hasSize(1);
-    JsonNode card = stores.get(0);
+    // в списке покупателя карточка магазина лежит рядом с расстоянием до него
+    JsonNode card = stores.get(0).get("store");
     assertThat(card.get("name").asText()).isEqualTo("Markaziy do'kon");
     assertThat(card.get("engine").asText()).isEqualTo("GROCERY");
     assertThat(card.get("phone").asText()).isEqualTo("+998901234567");
     assertThat(card.get("latitude").decimalValue()).isEqualByComparingTo("41.311081");
     assertThat(card.get("openNow").isNull()).isFalse();
+    // без координат покупателя расстояние неизвестно
+    assertThat(stores.get(0).get("distanceKm").isNull()).isTrue();
+    // способы выдачи заказа по умолчанию включены
+    assertThat(stores.get(0).get("deliveryEnabled").asBoolean()).isTrue();
+    assertThat(stores.get(0).get("pickupEnabled").asBoolean()).isTrue();
 
     // товары и остатки видны покупателю
     JsonNode goods = getPublic("/api/public/stores/" + storeId + "/products");
@@ -77,17 +83,19 @@ class PublicStorefrontIntegrationTests {
     JsonNode item = goods.get("items").get(0);
     assertThat(item.get("name").asText()).isEqualTo("Non 1kg");
     assertThat(item.get("salePrice").decimalValue()).isEqualByComparingTo("5000.00");
-    assertThat(item.get("quantity").decimalValue()).isEqualByComparingTo("12.000");
     assertThat(item.get("inStock").asBoolean()).isTrue();
-    // внутреннюю кухню наружу не отдаём
+    assertThat(item.get("stockLevel").asText()).isEqualTo("IN_STOCK");
+    // внутреннюю кухню наружу не отдаём — включая точный остаток
     assertThat(item.has("purchasePrice")).isFalse();
+    assertThat(item.has("quantity")).isFalse();
 
     // «ушёл на обед» закрывает магазин, не трогая часы
     putJson(base + "/" + storeId + "/storefront", token, """
         {"phone":"+998901234567","opensAt":"09:00:00","closesAt":"21:00:00",
          "temporarilyClosed":true,"publicVisible":true}
         """, 200);
-    assertThat(getPublic("/api/public/stores").get(0).get("openNow").asBoolean()).isFalse();
+    assertThat(getPublic("/api/public/stores").get(0).get("store").get("openNow").asBoolean())
+        .isFalse();
 
     // и снятие с публикации снова прячет магазин
     putJson(base + "/" + storeId + "/storefront", token, """

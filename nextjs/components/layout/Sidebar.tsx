@@ -11,6 +11,7 @@ import { StoreSwitcher } from '@/components/layout/StoreSwitcher';
 import { cn } from '@/lib/utils';
 import { api } from '@/lib/api';
 import { useEngine } from '@/hooks/useEngine';
+import type { NavState } from '@/lib/types';
 
 const ICONS: Record<string, ReactNode> = {
   pos: (
@@ -34,6 +35,12 @@ const ICONS: Record<string, ReactNode> = {
   orders: (
     <svg width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
       <path d="M9 3h6l1 3H8l1-3Z"/><rect x="3" y="6" width="18" height="15" rx="2"/><path d="m9 12 2 2 4-4"/>
+    </svg>
+  ),
+  delivery: (
+    <svg width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+      <path d="M1 3h12v13H1z"/><path d="M13 8h4l4 4v4h-8V8Z"/>
+      <circle cx="5.5" cy="18.5" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/>
     </svg>
   ),
   customers: (
@@ -91,6 +98,7 @@ const navItems = [
   { href: '/products',  icon: 'products',  key: 'nav.products' as const },
   { href: '/sales',     icon: 'sales',     key: 'nav.sales'    as const },
   { href: '/orders',    icon: 'orders',    key: 'nav.orders'   as const },
+  { href: '/delivery',  icon: 'delivery',  key: 'nav.delivery' as const },
   { href: '/customers', icon: 'customers', key: 'nav.customers'as const },
   { href: '/expenses',  icon: 'expenses',  key: 'nav.expenses' as const },
   { href: '/analytics', icon: 'analytics', key: 'nav.analytics'as const },
@@ -100,6 +108,39 @@ const navItems = [
   { href: '/settings',  icon: 'settings',  key: 'nav.settings' as const },
   { href: '/billing',   icon: 'billing',   key: 'nav.billing'  as const },
 ] as const;
+
+const SHOW_ALL_KEY = 'pos-show-all-nav';
+const NAV_STATE_KEY = 'pos-nav-state';
+
+/** Разделы, которые нужны всегда: без них магазин не работает в принципе. */
+const CORE = ['/pos', '/products', '/sales', '/expenses', '/settings'];
+
+/**
+ * Нужен ли раздел этому магазину прямо сейчас.
+ *
+ * <p>Новому магазину незачем аналитика без продаж и доставка без витрины —
+ * они прячутся под «Ещё», но никуда не деваются. Если состояние ещё не загружено,
+ * показываем всё: лучше лишний пункт, чем пропавший.
+ */
+function sectionUnlocked(href: string, state: NavState | null): boolean {
+  if (!state || CORE.includes(href)) return true;
+  switch (href) {
+    case '/analytics':
+    case '/growth':
+    case '/assistant':
+      return state.sales > 0;
+    case '/customers':
+      return state.sales > 0;
+    case '/orders':
+    case '/purchase':
+    case '/billing':
+      return state.products > 0;
+    case '/delivery':
+      return state.storefrontPublished || state.activeDeliveryOrders > 0;
+    default:
+      return true;
+  }
+}
 
 interface SidebarProps {
   open: boolean;
@@ -112,12 +153,61 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const engine = useEngine();
   const { session, logout } = useAuth();
   const [debtAlertCount, setDebtAlertCount] = useState(0);
+  const [navState, setNavState] = useState<NavState | null>(null);
+  const [showAllNav, setShowAllNav] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   // Close the mobile drawer whenever the user navigates to a new page.
   useEffect(() => {
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
+
+  // Выбор владельца «показывать все разделы» и последнее известное состояние магазина:
+  // читаем из localStorage сразу, чтобы меню не прыгало с короткого на полное при каждом заходе.
+  useEffect(() => {
+    const storeId = session?.storeId;
+    if (!storeId) return;
+    const timer = window.setTimeout(() => {
+      try {
+        setShowAllNav(localStorage.getItem(SHOW_ALL_KEY) === '1');
+        const cached = localStorage.getItem(`${NAV_STATE_KEY}-${storeId}`);
+        if (cached) setNavState(JSON.parse(cached) as NavState);
+      } catch { /* приватный режим или заблокированное хранилище — переживём */ }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [session?.storeId]);
+
+  // Настройку меняют в настройках — перестраиваем меню без перезагрузки страницы.
+  useEffect(() => {
+    const sync = () => {
+      try {
+        setShowAllNav(localStorage.getItem(SHOW_ALL_KEY) === '1');
+      } catch { /* приватный режим */ }
+    };
+    window.addEventListener('pos-nav-pref', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('pos-nav-pref', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!session?.accountId || !session.storeId) return;
+    let cancelled = false;
+    const storeId = session.storeId;
+    api.navState.get(session.accountId, storeId, session.token)
+      .then(state => {
+        if (cancelled) return;
+        setNavState(state);
+        try {
+          localStorage.setItem(`${NAV_STATE_KEY}-${storeId}`, JSON.stringify(state));
+        } catch { /* не критично */ }
+      })
+      .catch(() => { /* меню переживёт: при неизвестном состоянии показываем всё */ });
+    return () => { cancelled = true; };
+  }, [pathname, session]);
 
   useEffect(() => {
     if (!session?.accountId || !session.storeId) return;
@@ -129,6 +219,25 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       .catch(() => { /* non-critical navigation badge */ });
     return () => { cancelled = true; };
   }, [pathname, session]);
+
+  const allowedItems = engine.nav
+    .map(href => navItems.find(item => item.href === href))
+    .filter((item): item is (typeof navItems)[number] => item !== undefined)
+    .filter(item => !['/assistant', '/growth'].includes(item.href)
+      || session?.role === 'OWNER' || session?.role === 'MANAGER');
+
+  const visibleItems = showAllNav || expanded
+    ? allowedItems
+    : allowedItems.filter(item => sectionUnlocked(item.href, navState));
+  const hiddenCount = allowedItems.length - visibleItems.length;
+
+  function badgeFor(href: string): number | null {
+    if (href === '/customers' && debtAlertCount > 0) return debtAlertCount;
+    if (href === '/delivery' && (navState?.activeDeliveryOrders ?? 0) > 0) {
+      return navState!.activeDeliveryOrders;
+    }
+    return null;
+  }
 
   return (
     <>
@@ -169,12 +278,9 @@ export function Sidebar({ open, onClose }: SidebarProps) {
 
         {/* Nav */}
         <nav className="flex-1 px-3 py-4 space-y-0.5">
-          {engine.nav
-            .map(href => navItems.find(item => item.href === href))
-            .filter((item): item is (typeof navItems)[number] => item !== undefined)
-            .filter(item => !['/assistant', '/growth'].includes(item.href) || session?.role === 'OWNER' || session?.role === 'MANAGER')
-            .map(item => {
+          {visibleItems.map(item => {
             const active = pathname.startsWith(item.href);
+            const badge = badgeFor(item.href);
             return (
               <Link
                 key={item.href}
@@ -190,14 +296,28 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                   {ICONS[item.icon]}
                 </span>
                 {t(item.key)}
-                {item.href === '/customers' && debtAlertCount > 0 && (
+                {badge !== null && (
                   <span className="ml-auto min-w-5 rounded-full bg-amber-400 px-1.5 py-0.5 text-center text-[10px] font-bold text-amber-950">
-                    {debtAlertCount > 99 ? '99+' : debtAlertCount}
+                    {badge > 99 ? '99+' : badge}
                   </span>
                 )}
               </Link>
             );
           })}
+
+          {/* Свёрнутые разделы: ничего не удалено, просто пока не нужно */}
+          {(hiddenCount > 0 || expanded) && !showAllNav && (
+            <button
+              type="button"
+              onClick={() => setExpanded(v => !v)}
+              className="mt-2 flex w-full items-center gap-3.5 border-t border-white/[0.08] px-4 pb-2.5 pt-3.5 text-sm font-medium text-white/35 transition-colors hover:text-white/70"
+            >
+              {expanded
+                ? t('nav.less')
+                : t('nav.more').replace('{n}', String(hiddenCount))}
+              <span className="ml-auto text-xs">{expanded ? '▴' : '▾'}</span>
+            </button>
+          )}
         </nav>
 
         {/* Bottom */}

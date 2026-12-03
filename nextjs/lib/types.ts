@@ -183,6 +183,13 @@ export interface Store {
   closesAt?: string | null;
   temporarilyClosed?: boolean;
   publicVisible?: boolean;
+  // как магазин отдаёт заказ покупателю
+  deliveryEnabled?: boolean;
+  pickupEnabled?: boolean;
+  deliveryFee?: number;
+  freeDeliveryFrom?: number | null;
+  deliveryRadiusKm?: number | null;
+  deliveryMinutes?: number | null;
   openNow?: boolean | null;
   createdAt: string;
 }
@@ -199,7 +206,25 @@ export interface PublicStore {
   opensAt: string | null;
   closesAt: string | null;
   openNow: boolean | null;
+  /** Минуты до закрытия, если меньше часа; иначе null. */
+  minutesToClose: number | null;
 }
+
+/** Магазин в списке у покупателя: карточка плюс расстояние и условия доставки. */
+export interface PublicStoreHit {
+  store: PublicStore;
+  distanceKm: number | null;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  deliveryFee: number;
+  freeDeliveryFrom: number | null;
+  deliveryRadiusKm: number | null;
+  /** Через сколько минут примерно привозят; null — срок не обещают. */
+  deliveryMinutes: number | null;
+}
+
+/** Уровень наличия вместо точного остатка: цифры наружу не отдаём. */
+export type StockLevel = 'IN_STOCK' | 'LOW' | 'OUT';
 
 export interface PublicProduct {
   productId: string;
@@ -209,8 +234,18 @@ export interface PublicProduct {
   partNumber: string | null;
   fitment: string | null;
   salePrice: number;
-  quantity: number;
+  /** Нет в ответе старой сборки бэкенда — тогда уровень выводится из inStock. */
+  stockLevel?: StockLevel;
+  /** Потолок для счётчика в корзине; у старой сборки его тоже нет. */
+  maxOrderQuantity?: number;
   inStock: boolean;
+}
+
+/** Подсказка в поиске: название, цена «от» и в скольких магазинах есть. */
+export interface Suggestion {
+  name: string;
+  minPrice: number;
+  shopCount: number;
 }
 
 export interface PublicProductPage {
@@ -219,6 +254,154 @@ export interface PublicProductPage {
   page: number;
   size: number;
   totalPages: number;
+}
+
+/** Строка списка покупок, закрытая конкретным товаром магазина. */
+export interface BasketLine {
+  query: string;
+  productId: string;
+  name: string;
+  salePrice: number;
+}
+
+/** Магазин как вариант закрыть весь список покупок целиком. */
+export interface BasketShop {
+  store: PublicStore;
+  distanceKm: number | null;
+  found: BasketLine[];
+  missing: string[];
+  itemsAmount: number;
+  complete: boolean;
+  deliveryEnabled: boolean;
+  pickupEnabled: boolean;
+  deliveryFee: number;
+}
+
+export interface BasketSearch {
+  items: string[];
+  shops: BasketShop[];
+}
+
+/** «Хлеб — от 5 000, в 3 магазинах рядом». */
+export interface PopularProduct {
+  name: string;
+  minPrice: number;
+  shopCount: number;
+  cheapestStoreId: string;
+  cheapestStoreName: string;
+}
+
+/** Находка поиска по всем магазинам: товар вместе с магазином, где он лежит. */
+export interface PublicSearchHit {
+  store: PublicStore;
+  product: PublicProduct;
+  distanceKm: number | null;
+}
+
+export interface PublicSearchPage {
+  items: PublicSearchHit[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  truncated: boolean;
+}
+
+/** Доставка: заказ покупателя с витрины. */
+export type DeliveryOrderStatus = 'NEW' | 'ACCEPTED' | 'DELIVERING' | 'DELIVERED' | 'CANCELLED';
+
+export interface DeliveryOrderItem {
+  productId: string | null;
+  name: string;
+  barcode: string | null;
+  quantity: number;
+  price: number;
+  lineTotal: number;
+}
+
+/** Как покупатель получает заказ. */
+export type Fulfillment = 'PICKUP' | 'DELIVERY';
+
+/** Расчёт до подтверждения: товары, доставка и итог отдельными строками. */
+export interface DeliveryQuote {
+  fulfillment: Fulfillment;
+  itemsAmount: number;
+  deliveryFee: number;
+  totalAmount: number;
+  insideZone: boolean;
+  distanceKm: number | null;
+  radiusKm: number | null;
+}
+
+export interface DeliveryOrder {
+  orderId: string;
+  status: DeliveryOrderStatus;
+  fulfillment: Fulfillment;
+  buyerName: string;
+  buyerPhone: string;
+  address: string;
+  note: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  itemsAmount: number;
+  deliveryFee: number;
+  totalAmount: number;
+  cancelReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  items: DeliveryOrderItem[];
+}
+
+/** Заказ в истории покупателя — с названием магазина, где он заказывал. */
+export interface BuyerOrder {
+  orderId: string;
+  storeId: string;
+  storeName: string;
+  status: DeliveryOrderStatus;
+  fulfillment: Fulfillment;
+  address: string | null;
+  itemsAmount: number;
+  deliveryFee: number;
+  totalAmount: number;
+  cancelReason: string | null;
+  createdAt: string;
+  items: DeliveryOrderItem[];
+}
+
+/** Сессия покупателя приложения — отдельная от сессии сотрудника. */
+export interface BuyerSession {
+  buyerId: string;
+  firstName: string;
+  lastName: string | null;
+  phone: string;
+  token: string;
+}
+
+export interface BuyerCodeSent {
+  sent: boolean;
+  newBuyer: boolean;
+  /** Код в ответе приходит, только пока SMS-шлюз не подключён. */
+  devCode: string | null;
+}
+
+export interface DeliveryOrderPage {
+  items: DeliveryOrder[];
+  total: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  newCount: number;
+}
+
+/** То, что видит покупатель после оформления заказа. */
+export interface PublicDeliveryOrder {
+  orderId: string;
+  status: DeliveryOrderStatus;
+  fulfillment: Fulfillment;
+  itemsAmount: number;
+  deliveryFee: number;
+  totalAmount: number;
+  createdAt: string;
 }
 
 export interface Member {
@@ -325,6 +508,21 @@ export interface PartsSearchItem extends InventoryItem {
 
 export interface ProductCatalogItem extends Product {
   quantity: number;
+}
+
+/** Подсказка названия по штрихкоду из общей базы магазинов: только название и охват. */
+export interface BarcodeHint {
+  name: string | null;
+  storeCount: number;
+}
+
+/** Что в магазине уже есть — по этому меню решает, какие разделы показывать. */
+export interface NavState {
+  products: number;
+  sales: number;
+  storefrontPublished: boolean;
+  activeDeliveryOrders: number;
+  members: number;
 }
 
 export interface ProductCatalogPage {

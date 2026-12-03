@@ -69,6 +69,30 @@ public class Store {
   @Column(name = "public_visible", nullable = false)
   private boolean publicVisible = false;
 
+  // ---- как магазин отдаёт заказ покупателю ----
+
+  @Column(name = "delivery_enabled", nullable = false)
+  private boolean deliveryEnabled = true;
+
+  @Column(name = "pickup_enabled", nullable = false)
+  private boolean pickupEnabled = true;
+
+  /** Фиксированная стоимость доставки по магазину. */
+  @Column(name = "delivery_fee", nullable = false, precision = 14, scale = 2)
+  private java.math.BigDecimal deliveryFee = java.math.BigDecimal.ZERO;
+
+  /** От какой суммы товаров доставка бесплатна. null — такого порога нет. */
+  @Column(name = "free_delivery_from", precision = 14, scale = 2)
+  private java.math.BigDecimal freeDeliveryFrom;
+
+  /** Радиус зоны доставки в километрах. null — зона не ограничена. */
+  @Column(name = "delivery_radius_km", precision = 6, scale = 2)
+  private java.math.BigDecimal deliveryRadiusKm;
+
+  /** Через сколько минут примерно привозят. null — магазин срок не обещает. */
+  @Column(name = "delivery_minutes")
+  private Integer deliveryMinutes;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -199,6 +223,88 @@ public class Store {
     }
     // магазин работает за полночь
     return !now.isBefore(opensAt) || now.isBefore(closesAt);
+  }
+
+  public boolean isDeliveryEnabled() {
+    return deliveryEnabled;
+  }
+
+  public void setDeliveryEnabled(boolean deliveryEnabled) {
+    this.deliveryEnabled = deliveryEnabled;
+  }
+
+  public boolean isPickupEnabled() {
+    return pickupEnabled;
+  }
+
+  public void setPickupEnabled(boolean pickupEnabled) {
+    this.pickupEnabled = pickupEnabled;
+  }
+
+  public java.math.BigDecimal getDeliveryFee() {
+    return deliveryFee;
+  }
+
+  public void setDeliveryFee(java.math.BigDecimal deliveryFee) {
+    this.deliveryFee = deliveryFee == null ? java.math.BigDecimal.ZERO : deliveryFee;
+  }
+
+  public java.math.BigDecimal getFreeDeliveryFrom() {
+    return freeDeliveryFrom;
+  }
+
+  public void setFreeDeliveryFrom(java.math.BigDecimal freeDeliveryFrom) {
+    this.freeDeliveryFrom = freeDeliveryFrom;
+  }
+
+  public java.math.BigDecimal getDeliveryRadiusKm() {
+    return deliveryRadiusKm;
+  }
+
+  public void setDeliveryRadiusKm(java.math.BigDecimal deliveryRadiusKm) {
+    this.deliveryRadiusKm = deliveryRadiusKm;
+  }
+
+  public Integer getDeliveryMinutes() {
+    return deliveryMinutes;
+  }
+
+  public void setDeliveryMinutes(Integer deliveryMinutes) {
+    this.deliveryMinutes = deliveryMinutes;
+  }
+
+  /**
+   * Стоимость доставки для заказа на такую сумму товаров.
+   * Порог бесплатной доставки обнуляет тариф.
+   */
+  public java.math.BigDecimal deliveryFeeFor(java.math.BigDecimal itemsAmount) {
+    if (freeDeliveryFrom != null && itemsAmount != null
+        && itemsAmount.compareTo(freeDeliveryFrom) >= 0) {
+      return java.math.BigDecimal.ZERO;
+    }
+    return deliveryFee;
+  }
+
+  /** Есть ли у магазина точка на карте — без неё расстояние не посчитать. */
+  public boolean hasCoordinates() {
+    return latitude != null && longitude != null;
+  }
+
+  /**
+   * Сколько минут до закрытия. null — часы не заданы, магазин закрыт
+   * или до закрытия ещё далеко: предупреждать имеет смысл в последний час.
+   */
+  public Integer minutesToClose() {
+    if (!Boolean.TRUE.equals(openNow()) || closesAt == null) {
+      return null;
+    }
+    java.time.LocalTime now = java.time.LocalTime.now(java.time.ZoneId.of(timezone));
+    long minutes = java.time.Duration.between(now, closesAt).toMinutes();
+    if (minutes < 0) {
+      // магазин работает за полночь — закрытие уже завтра
+      minutes += java.time.Duration.ofDays(1).toMinutes();
+    }
+    return minutes <= 60 ? (int) minutes : null;
   }
 
   public Instant getCreatedAt() {

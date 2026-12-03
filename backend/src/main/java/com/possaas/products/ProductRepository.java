@@ -52,4 +52,36 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
       @Param("rackId") UUID rackId,
       @Param("levels") short levels,
       @Param("cells") short cells);
+
+  /**
+   * Как этот штрихкод назвали в других магазинах. Самое частое название — первым.
+   * Свой магазин исключаем: там товара с таким кодом ещё нет, иначе подсказка не нужна.
+   */
+  @Query("""
+      select p.name
+      from Product p
+      where p.barcode = :barcode
+        and p.active = true
+        and p.store.id <> :storeId
+      group by p.name
+      order by count(p) desc, p.name
+      """)
+  List<String> findBarcodeNamesElsewhere(
+      @Param("barcode") String barcode,
+      @Param("storeId") UUID storeId);
+
+  /** Сколько чужих магазинов знает этот штрихкод — показываем это числом рядом с подсказкой. */
+  @Query("""
+      select count(distinct p.store.id)
+      from Product p
+      where p.barcode = :barcode
+        and p.active = true
+        and p.store.id <> :storeId
+      """)
+  long countStoresWithBarcode(
+      @Param("barcode") String barcode,
+      @Param("storeId") UUID storeId);
+
+  /** Сколько товаров в этом магазине — по этому числу меню решает, показывать ли разделы. */
+  long countByAccountIdAndStoreIdAndActiveTrue(UUID accountId, UUID storeId);
 }

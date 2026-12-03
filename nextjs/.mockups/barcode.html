@@ -1,0 +1,112 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<title>Автоподстановка по штрихкоду</title><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#eef0f6;font:15px/1.45 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#111827;padding:28px}
+.row{display:flex;gap:26px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.col{width:375px}
+.cap{font-size:13px;font-weight:700;color:#4b5563;margin:0 0 9px 2px;letter-spacing:.2px}
+.cap b{color:#111827}
+.phone{width:375px;background:#f7f8fb;border-radius:26px;border:1px solid #d7dae6;overflow:hidden;box-shadow:0 8px 24px rgba(17,24,39,.10)}
+.bar{background:#1e1b4b;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:11px}
+.bar .burger{width:17px;height:12px;display:flex;flex-direction:column;justify-content:space-between}
+.bar .burger i{display:block;height:2px;background:rgba(255,255,255,.65);border-radius:2px}
+.bar .ttl{font-weight:700;font-size:15px}
+.body{padding:16px}
+label{display:block;font-size:13.5px;font-weight:600;color:#374151;margin-bottom:5px}
+.inp{width:100%;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:11px 13px;font-size:16px;color:#111827}
+.inp.ph{color:#9ca3af}
+.inp.focus{border-color:#6366f1;box-shadow:0 0 0 3px #e0e7ff}
+.fld{margin-bottom:13px}
+.btn{display:block;width:100%;text-align:center;background:#4f46e5;color:#fff;font-weight:700;border:0;border-radius:12px;padding:14px;font-size:15.5px}
+.btn.off{background:#e5e7eb;color:#9ca3af}
+.hint{font-size:12.5px;color:#6b7280;margin-top:5px}
+.sug{margin:-4px 0 14px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:13px;padding:12px 13px}
+.sug .t{font-size:12px;font-weight:700;color:#047857;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px}
+.sug .n{font-size:15.5px;font-weight:700;color:#064e3b;margin-bottom:3px}
+.sug .m{font-size:12.5px;color:#059669}
+.sug .act{margin-top:10px;display:flex;gap:8px}
+.sug .act span{flex:1;text-align:center;font-size:13.5px;font-weight:700;padding:9px;border-radius:10px}
+.sug .yes{background:#059669;color:#fff}
+.sug .no{background:#fff;color:#047857;border:1px solid #a7f3d0}
+.scan{background:#111827;border-radius:14px;padding:16px;text-align:center;color:#fff;margin-bottom:14px}
+.scan .fr{border:2px dashed rgba(255,255,255,.3);border-radius:10px;padding:14px 8px;font:700 19px/1 ui-monospace,monospace;letter-spacing:1px}
+.scan .cp{font-size:12px;color:rgba(255,255,255,.55);margin-top:9px}
+.ok{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:13px;padding:14px;text-align:center}
+.ok .i{font-size:26px}
+.ok .t{font-weight:700;color:#064e3b;margin-top:4px}
+.ok .s{font-size:13px;color:#059669;margin-top:3px}
+.nav{background:#1e1b4b;padding:10px 10px 14px}
+.nav .logo{display:flex;align-items:center;gap:10px;padding:10px 8px 14px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:10px}
+.nav .logo .m{width:30px;height:30px;border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;color:#1e1b4b;font-size:13px}
+.nav .logo .n{font-weight:700;color:#fff;font-size:14.5px}
+.nav .logo .a{font-size:11px;color:rgba(255,255,255,.45)}
+.it{display:flex;align-items:center;gap:11px;padding:9px 13px;border-radius:11px;font-size:14px;font-weight:500;color:rgba(255,255,255,.55);border-left:2px solid transparent}
+.it.on{background:rgba(99,102,241,.25);border-left-color:#818cf8;color:#fff;font-weight:700}
+.it .d{width:16px;height:16px;border-radius:4px;border:1.8px solid currentColor;opacity:.8;flex:none}
+.it.dim{color:rgba(255,255,255,.3)}
+.more{margin-top:7px;padding-top:9px;border-top:1px solid rgba(255,255,255,.08)}
+.badge{margin-left:auto;background:#fbbf24;color:#451a03;font-size:10px;font-weight:800;border-radius:9px;padding:2px 6px}
+.tag{display:inline-block;background:#fef3c7;color:#92400e;font-size:11px;font-weight:700;padding:3px 8px;border-radius:7px;margin-left:6px;vertical-align:middle}
+.sw{display:flex;align-items:center;justify-content:space-between;background:#fff;border:1px solid #e5e7eb;border-radius:13px;padding:13px}
+.sw .l{font-size:14.5px;font-weight:600}
+.sw .d{font-size:12.5px;color:#6b7280;margin-top:2px;max-width:230px}
+.tg{width:44px;height:26px;border-radius:13px;background:#4f46e5;position:relative;flex:none}
+.tg i{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+.tg.off{background:#d1d5db}
+.tg.off i{right:auto;left:3px}
+
+</style></head><body>
+<div class="row">
+
+ <div class="col">
+  <p class="cap"><b>1.</b> Продавец сканирует код товара</p>
+  <div class="phone">
+   <div class="bar"><div class="burger"><i></i><i></i><i></i></div><div class="ttl">Добавить товар</div></div>
+   <div class="body">
+    <div class="scan"><div class="fr">4780069001229</div><div class="cp">Код считан</div></div>
+    <div class="fld"><label>Название</label><div class="inp ph">Введите название…</div></div>
+    <div class="fld"><label>Цена продажи</label><div class="inp ph">0</div></div>
+    <button class="btn off">Сохранить</button>
+    <p class="hint">Сейчас: название и цену нужно вбить руками.</p>
+   </div>
+  </div>
+ </div>
+
+ <div class="col">
+  <p class="cap"><b>2.</b> Название подставилось само — осталась цена</p>
+  <div class="phone">
+   <div class="bar"><div class="burger"><i></i><i></i><i></i></div><div class="ttl">Добавить товар</div></div>
+   <div class="body">
+    <div class="fld"><label>Штрихкод</label><div class="inp">4780069001229</div></div>
+    <div class="sug">
+     <div class="t">Этот код уже знаком</div>
+     <div class="n">0,3 л Кока-кола</div>
+     <div class="m">Так его назвали в 3 других магазинах</div>
+     <div class="act"><span class="yes">Подставить</span><span class="no">Впишу сам</span></div>
+    </div>
+    <div class="fld"><label>Название</label><div class="inp">0,3 л Кока-кола</div></div>
+    <div class="fld"><label>Цена продажи <span class="tag">вводит сам</span></label><div class="inp focus ph">0</div></div>
+    <button class="btn">Сохранить</button>
+    <p class="hint">Цену, закупку и остаток магазин ставит свои. Чужие цены не показываем.</p>
+   </div>
+  </div>
+ </div>
+
+ <div class="col">
+  <p class="cap"><b>3.</b> Так заводится весь завоз — одной рукой</p>
+  <div class="phone">
+   <div class="bar"><div class="burger"><i></i><i></i><i></i></div><div class="ttl">Добавить товар</div></div>
+   <div class="body">
+    <div class="ok"><div class="i">✓</div><div class="t">0,3 л Кока-кола — 6 000</div><div class="s">Добавлено. Сканируйте следующий товар.</div></div>
+    <div style="margin-top:14px" class="scan"><div class="fr">4780069001236</div><div class="cp">Следующий код</div></div>
+    <div class="sug" style="margin-bottom:0">
+     <div class="t">Этот код уже знаком</div>
+     <div class="n">0,3 л Фанта</div>
+     <div class="m">Так его назвали в 2 других магазинах</div>
+     <div class="act"><span class="yes">Подставить</span><span class="no">Впишу сам</span></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+</div></body></html>

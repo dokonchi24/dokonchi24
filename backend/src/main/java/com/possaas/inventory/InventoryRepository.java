@@ -293,4 +293,80 @@ public interface InventoryRepository extends JpaRepository<Inventory, UUID> {
       @Param("storeId") UUID storeId,
       @Param("excludeProductId") UUID excludeProductId,
       @Param("norms") java.util.Collection<String> norms);
+
+  /**
+   * Что чаще всего покупают в публичных магазинах поблизости.
+   * Считается по уже проданному, поэтому витрину не нужно наполнять руками.
+   */
+  @Query("""
+      select lower(p.name) as name, sum(si.quantity) as sold
+      from SaleItem si
+        join si.product p
+        join si.store s
+      where s.publicVisible = true
+        and upper(s.status) = 'ACTIVE'
+        and p.active = true
+        and (:minLat is null or (s.latitude between :minLat and :maxLat))
+        and (:minLon is null or (s.longitude between :minLon and :maxLon))
+      group by lower(p.name)
+      order by sum(si.quantity) desc
+      """)
+  List<Object[]> findPopularNames(
+      @Param("minLat") BigDecimal minLat,
+      @Param("maxLat") BigDecimal maxLat,
+      @Param("minLon") BigDecimal minLon,
+      @Param("maxLon") BigDecimal maxLon,
+      Pageable pageable);
+
+  /** Где эти товары есть в наличии сейчас — для цены «от» и числа магазинов. */
+  @Query("""
+      select i
+      from Inventory i
+        join fetch i.product p
+        join fetch i.store s
+      where s.publicVisible = true
+        and upper(s.status) = 'ACTIVE'
+        and p.active = true
+        and i.quantity > 0
+        and lower(p.name) in :names
+        and (:minLat is null or (s.latitude between :minLat and :maxLat))
+        and (:minLon is null or (s.longitude between :minLon and :maxLon))
+      """)
+  List<Inventory> findOffersForNames(
+      @Param("names") java.util.Collection<String> names,
+      @Param("minLat") BigDecimal minLat,
+      @Param("maxLat") BigDecimal maxLat,
+      @Param("minLon") BigDecimal minLon,
+      @Param("maxLon") BigDecimal maxLon);
+
+  /**
+   * Поиск товара по всем публичным магазинам: покупатель пишет «non» и видит,
+   * где он есть в наличии. Рамка по координатам отсекает далёкие магазины
+   * до того, как считать расстояние; без координат рамка не применяется.
+   */
+  @Query("""
+      select i
+      from Inventory i
+      join fetch i.product p
+      join fetch i.store s
+      where s.publicVisible = true
+        and upper(s.status) = 'ACTIVE'
+        and p.active = true
+        and i.quantity > 0
+        and (:query = '' or
+          lower(p.name) like lower(concat('%', :query, '%')) or
+          lower(coalesce(p.barcode, '')) like lower(concat('%', :query, '%')) or
+          lower(coalesce(p.brand, '')) like lower(concat('%', :query, '%')) or
+          lower(coalesce(p.partNumber, '')) like lower(concat('%', :query, '%')))
+        and (:minLat is null or (s.latitude between :minLat and :maxLat))
+        and (:minLon is null or (s.longitude between :minLon and :maxLon))
+      order by p.name
+      """)
+  List<Inventory> searchPublicCatalog(
+      @Param("query") String query,
+      @Param("minLat") BigDecimal minLat,
+      @Param("maxLat") BigDecimal maxLat,
+      @Param("minLon") BigDecimal minLon,
+      @Param("maxLon") BigDecimal maxLon,
+      Pageable pageable);
 }

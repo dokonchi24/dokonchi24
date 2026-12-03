@@ -68,6 +68,12 @@ public class StoreService {
     store.setClosesAt(request.closesAt());
     store.setTemporarilyClosed(request.temporarilyClosed());
     store.setPublicVisible(request.publicVisible());
+    store.setDeliveryEnabled(request.deliveryEnabled() == null || request.deliveryEnabled());
+    store.setPickupEnabled(request.pickupEnabled() == null || request.pickupEnabled());
+    store.setDeliveryFee(request.deliveryFee());
+    store.setFreeDeliveryFrom(request.freeDeliveryFrom());
+    store.setDeliveryRadiusKm(request.deliveryRadiusKm());
+    store.setDeliveryMinutes(request.deliveryMinutes());
     return StoreResponse.from(storeRepository.saveAndFlush(store));
   }
 

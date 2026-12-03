@@ -19,14 +19,21 @@ public class PublicStoreController {
     this.publicCatalogService = publicCatalogService;
   }
 
+  /** lat/lon — координаты покупателя; с ними список приходит с расстоянием и ближайшими сверху. */
   @GetMapping
-  public List<PublicStoreResponse> stores() {
-    return publicCatalogService.listStores();
+  public List<PublicStoreWithDistanceResponse> stores(
+      @RequestParam(required = false) java.math.BigDecimal lat,
+      @RequestParam(required = false) java.math.BigDecimal lon,
+      @RequestParam(required = false) java.math.BigDecimal radiusKm) {
+    return publicCatalogService.listStores(lat, lon, radiusKm);
   }
 
   @GetMapping("/{storeId}")
-  public PublicStoreResponse store(@PathVariable UUID storeId) {
-    return publicCatalogService.getStore(storeId);
+  public PublicStoreWithDistanceResponse store(
+      @PathVariable UUID storeId,
+      @RequestParam(required = false) java.math.BigDecimal lat,
+      @RequestParam(required = false) java.math.BigDecimal lon) {
+    return publicCatalogService.getStore(storeId, lat, lon);
   }
 
   @GetMapping("/{storeId}/products")

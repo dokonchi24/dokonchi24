@@ -14,6 +14,9 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
   boolean existsByAccountIdAndPhone(UUID accountId, String phone);
 
+  /** Заявка с витрины приходит от того же человека: заводим его один раз. */
+  Optional<Customer> findByAccountIdAndPhone(UUID accountId, String phone);
+
   @Query("""
       select c from Customer c
       where c.account.id = :accountId

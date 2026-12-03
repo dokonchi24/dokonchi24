@@ -208,6 +208,24 @@ public class BearerTokenAuthenticationFilter extends OncePerRequestFilter {
       return isOwnerOrManager(principal);
     }
 
+    // Состояние магазина для меню: его читает интерфейс любой роли, менять там нечего.
+    if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/nav-state$")) {
+      return isRead(method);
+    }
+
+    // Доставку ведёт смена за кассой: принять заказ и везти — это её работа.
+    if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/delivery-orders(?:/.*)?$")) {
+      if (isRead(method)) {
+        return switch (principal.role()) {
+          case OWNER, MANAGER, ACCOUNTANT, CASHIER -> true;
+        };
+      }
+      return switch (principal.role()) {
+        case OWNER, MANAGER, CASHIER -> true;
+        case ACCOUNTANT -> false;
+      };
+    }
+
     // Заказы под клиента ведёт та же смена, что стоит за кассой (движок AUTO_PARTS).
     if (path.matches("^/api/accounts/[0-9a-fA-F-]{36}/stores/[0-9a-fA-F-]{36}/customer-orders(?:/.*)?$")) {
       if (isRead(method)) {

@@ -6,7 +6,7 @@ import { useEngine } from '@/hooks/useEngine';
 import { useLang } from '@/components/providers/LangProvider';
 import { useNotice } from '@/components/layout/Notice';
 import { api } from '@/lib/api';
-import type { ProductCatalogItem, StorageCellSelection, StorageRack } from '@/lib/types';
+import type { BarcodeHint, ProductCatalogItem, StorageCellSelection, StorageRack } from '@/lib/types';
 import { isOwnerOrManager } from '@/lib/auth';
 import { money, qty } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
@@ -73,6 +73,9 @@ export default function ProductsPage() {
 
   const [productModal, setProductModal] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  /** Подсказка названия по штрихкоду из общей базы; null — ещё не спрашивали или нечего предложить. */
+  const [barcodeHint, setBarcodeHint] = useState<BarcodeHint | null>(null);
+  const [hintDismissed, setHintDismissed] = useState(false);
   const [form, setForm] = useState<ProductForm>(emptyForm);
   const [racks, setRacks] = useState<StorageRack[]>([]);
   const [location, setLocation] = useState<StorageCellSelection | null>(null);
@@ -206,14 +209,37 @@ export default function ProductsPage() {
     }
   }
 
+  // Штрихкод введён, названия ещё нет — спрашиваем общую базу, как его зовут соседи.
+  useEffect(() => {
+    const code = form.barcode.trim();
+    const canAsk = productModal && !editId && !hintDismissed && !form.name.trim() && code.length >= 6;
+    if (!session?.accountId || !session.storeId) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (!canAsk) {
+        setBarcodeHint(null);
+        return;
+      }
+      api.products.barcodeHint(session.accountId, session.storeId!, session.token, code)
+        .then(found => { if (!cancelled) setBarcodeHint(found.name ? found : null); })
+        .catch(() => { /* подсказка необязательна: молча обходимся без неё */ });
+    }, 350);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [form.barcode, form.name, productModal, editId, hintDismissed, session]);
+
   function openAdd() {
     setForm(emptyForm);
     setLocation(null);
     setEditId(null);
+    setBarcodeHint(null);
+    setHintDismissed(false);
     setProductModal(true);
   }
 
   function openEdit(p: ProductCatalogItem) {
+    setBarcodeHint(null);
+    setHintDismissed(true);
     setForm({
       barcode: p.barcode ?? '',
       name: p.name,
@@ -711,6 +737,36 @@ export default function ProductsPage() {
             onChange={e => setForm(f => ({ ...f, barcode: e.target.value }))}
             placeholder={t('products.barcodeOptional')}
           />
+          {barcodeHint?.name && (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+                {t('products.hintTitle')}
+              </div>
+              <div className="mt-1 text-[15px] font-semibold text-emerald-900">{barcodeHint.name}</div>
+              <div className="text-xs text-emerald-600">
+                {t('products.hintShops').replace('{n}', String(barcodeHint.storeCount))}
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForm(f => ({ ...f, name: barcodeHint.name ?? '' }));
+                    setBarcodeHint(null);
+                  }}
+                  className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white active:bg-emerald-700"
+                >
+                  {t('products.hintUse')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setHintDismissed(true); setBarcodeHint(null); }}
+                  className="flex-1 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-bold text-emerald-700 active:bg-emerald-50"
+                >
+                  {t('products.hintSkip')}
+                </button>
+              </div>
+            </div>
+          )}
           <Input label={t('products.name')} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Select label={t('products.type')} value={form.productType} onChange={e => setForm(f => ({ ...f, productType: e.target.value }))} options={productTypeOptions} />

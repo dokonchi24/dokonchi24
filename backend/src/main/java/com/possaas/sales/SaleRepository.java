@@ -251,4 +251,7 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       @Param("from") Instant from,
       @Param("to") Instant to,
       Pageable pageable);
+
+  /** Была ли вообще хоть одна продажа в магазине — от этого зависит показ аналитики. */
+  long countByAccountIdAndStoreId(UUID accountId, UUID storeId);
 }

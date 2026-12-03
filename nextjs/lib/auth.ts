@@ -1,9 +1,10 @@
 import { api } from './api';
-import type { PlatformSession, Session } from './types';
+import type { BuyerSession, PlatformSession, Session } from './types';
 
 const SESSION_KEY = 'pos-session';
 const LAST_STORE_KEY = 'pos-last-store';
 const PLATFORM_SESSION_KEY = 'platform-session';
+const BUYER_SESSION_KEY = 'buyer-session';
 
 export function getSession(): Session | null {
   if (typeof window === 'undefined') return null;
@@ -88,4 +89,26 @@ export function savePlatformSession(session: PlatformSession): void {
 
 export function clearPlatformSession(): void {
   localStorage.removeItem(PLATFORM_SESSION_KEY);
+}
+
+/**
+ * Сессия покупателя приложения. Отдельный ключ: покупатель и сотрудник —
+ * разные люди с разными токенами, и выход одного не должен трогать другого.
+ */
+export function getBuyerSession(): BuyerSession | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(BUYER_SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBuyerSession(session: BuyerSession): void {
+  localStorage.setItem(BUYER_SESSION_KEY, JSON.stringify(session));
+}
+
+export function clearBuyerSession(): void {
+  localStorage.removeItem(BUYER_SESSION_KEY);
 }

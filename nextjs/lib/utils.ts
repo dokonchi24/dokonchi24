@@ -60,3 +60,27 @@ export function daysUntil(isoDate: string): number {
 export function shortId(id: string): string {
   return id.slice(0, 8).toUpperCase();
 }
+
+/**
+ * Телефон в узбекском формате по мере ввода: +998 90 123 45 67.
+ * Без маски человек вводил как попало, а ошибку ловил только сервер.
+ */
+export function formatPhoneInput(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.startsWith('998') ? digits.slice(3) : digits;
+  const parts = [local.slice(0, 2), local.slice(2, 5), local.slice(5, 7), local.slice(7, 9)]
+    .filter(Boolean);
+  return parts.length === 0 ? '+998 ' : `+998 ${parts.join(' ')}`;
+}
+
+/** Девять цифр после кода страны — ровно столько в узбекском мобильном. */
+export function isPhoneComplete(raw: string): boolean {
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.startsWith('998') ? digits.slice(3) : digits;
+  return local.length === 9;
+}
+
+/** Сумма с валютой — в итогах человек должен видеть, в чём считают. */
+export function soum(value: number | string): string {
+  return `${money(value)} so'm`;
+}

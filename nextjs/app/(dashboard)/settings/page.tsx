@@ -13,6 +13,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { isOwnerOrManager } from '@/lib/auth';
 import { RackGrid } from '@/components/storage/RackCellPicker';
+import { MapView } from '@/components/shop/MapView';
+import type { Coords } from '@/lib/geo';
 
 interface RackForm {
   code: string;
@@ -46,8 +48,24 @@ export default function SettingsPage() {
   const [storefront, setStorefront] = useState({
     phone: '', latitude: '', longitude: '', opensAt: '', closesAt: '',
     temporarilyClosed: false, publicVisible: false,
+    deliveryEnabled: true, pickupEnabled: true,
+    deliveryFee: '', freeDeliveryFrom: '', deliveryRadiusKm: '', deliveryMinutes: '',
   });
   const [storefrontSaving, setStorefrontSaving] = useState(false);
+  const [coordsBusy, setCoordsBusy] = useState(false);
+  /** «Показывать все разделы» — выбор устройства, а не аккаунта, поэтому в localStorage. */
+  const [showAllNav, setShowAllNav] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        setShowAllNav(localStorage.getItem('pos-show-all-nav') === '1');
+      } catch { /* приватный режим — настройка просто не запомнится */ }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const [coordsError, setCoordsError] = useState<string | null>(null);
+  const [storeMapOpen, setStoreMapOpen] = useState(false);
 
   const [rackModal, setRackModal] = useState(false);
   const [rackEditId, setRackEditId] = useState<string | null>(null);
@@ -60,6 +78,7 @@ export default function SettingsPage() {
   const currentStore = stores.find(store => store.id === session?.storeId);
   const storefrontKey = currentStore
     ? `${currentStore.id}|${currentStore.publicVisible}|${currentStore.phone ?? ''}`
+      + `|${currentStore.deliveryFee ?? ''}|${currentStore.deliveryRadiusKm ?? ''}`
     : '';
   useEffect(() => {
     if (!currentStore) return;
@@ -72,11 +91,53 @@ export default function SettingsPage() {
         closesAt: currentStore.closesAt ? currentStore.closesAt.slice(0, 5) : '',
         temporarilyClosed: Boolean(currentStore.temporarilyClosed),
         publicVisible: Boolean(currentStore.publicVisible),
+        deliveryEnabled: currentStore.deliveryEnabled !== false,
+        pickupEnabled: currentStore.pickupEnabled !== false,
+        deliveryFee: currentStore.deliveryFee ? String(currentStore.deliveryFee) : '',
+        freeDeliveryFrom: currentStore.freeDeliveryFrom != null ? String(currentStore.freeDeliveryFrom) : '',
+        deliveryRadiusKm: currentStore.deliveryRadiusKm != null ? String(currentStore.deliveryRadiusKm) : '',
+        deliveryMinutes: currentStore.deliveryMinutes != null ? String(currentStore.deliveryMinutes) : '',
       });
     }, 0);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storefrontKey]);
+
+  /** Точка магазина на карте — то, что сейчас в полях формы. */
+  const storePoint: Coords | null =
+    storefront.latitude && storefront.longitude
+      && !Number.isNaN(Number(storefront.latitude)) && !Number.isNaN(Number(storefront.longitude))
+      ? { lat: Number(storefront.latitude), lon: Number(storefront.longitude) }
+      : null;
+
+  /**
+   * Координаты магазина со смартфона: владелец стоит в магазине и нажимает кнопку.
+   * Точку он затем подтверждает или правит на карте — прибор ошибается на десятки метров.
+   */
+  function detectStoreCoords() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setCoordsError(t('settings.coordsUnavailable'));
+      return;
+    }
+    setCoordsBusy(true);
+    setCoordsError(null);
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        setStorefront(form => ({
+          ...form,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6),
+        }));
+        setStoreMapOpen(true);
+        setCoordsBusy(false);
+      },
+      () => {
+        setCoordsError(t('settings.coordsDenied'));
+        setCoordsBusy(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
 
   async function saveStorefront() {
     if (!session?.accountId || !session.storeId) return;
@@ -90,6 +151,12 @@ export default function SettingsPage() {
         closesAt: storefront.closesAt ? `${storefront.closesAt}:00` : null,
         temporarilyClosed: storefront.temporarilyClosed,
         publicVisible: storefront.publicVisible,
+        deliveryEnabled: storefront.deliveryEnabled,
+        pickupEnabled: storefront.pickupEnabled,
+        deliveryFee: storefront.deliveryFee ? Number(storefront.deliveryFee) : 0,
+        freeDeliveryFrom: storefront.freeDeliveryFrom ? Number(storefront.freeDeliveryFrom) : null,
+        deliveryRadiusKm: storefront.deliveryRadiusKm ? Number(storefront.deliveryRadiusKm) : null,
+        deliveryMinutes: storefront.deliveryMinutes ? Number(storefront.deliveryMinutes) : null,
       });
       show(t('settings.storefrontSaved'), 'success');
       await load();
@@ -279,6 +346,31 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      {/* Вид меню: разделы по мере надобности или всё сразу */}
+      <section>
+        <h2 className="text-base font-medium text-gray-700">{t('settings.showAllNav')}</h2>
+        <p className="mt-0.5 mb-3 text-sm text-gray-400">{t('settings.showAllNavHint')}</p>
+        <div className="rounded-xl border border-gray-200 bg-white p-4">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={showAllNav}
+              onChange={event => {
+                const next = event.target.checked;
+                setShowAllNav(next);
+                try {
+                  localStorage.setItem('pos-show-all-nav', next ? '1' : '0');
+                } catch { /* приватный режим — настройка просто не запомнится */ }
+                // сайдбар слушает это событие и перестраивает меню без перезагрузки
+                window.dispatchEvent(new Event('pos-nav-pref'));
+              }}
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm font-medium text-gray-800">{t('settings.showAllNav')}</span>
+          </label>
+        </div>
+      </section>
+
       {/* Витрина в мобильном приложении */}
       {canManage && (
         <section>
@@ -340,6 +432,99 @@ export default function SettingsPage() {
                 onChange={event => setStorefront(form => ({ ...form, longitude: event.target.value }))}
                 placeholder="69.240562"
               />
+            </div>
+
+            {/* координаты магазина со смартфона: владелец стоит в магазине и нажимает кнопку */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={detectStoreCoords}
+                disabled={coordsBusy}
+                className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 disabled:opacity-50"
+              >
+                {coordsBusy ? t('common.loading') : t('settings.detectCoords')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setStoreMapOpen(value => !value)}
+                className="rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700"
+              >
+                {storeMapOpen ? t('shop.hideMap') : t('settings.checkOnMap')}
+              </button>
+              {coordsError && <span className="text-xs text-red-600">{coordsError}</span>}
+            </div>
+
+            {storeMapOpen && (
+              <div>
+                <MapView
+                  className="h-64 w-full"
+                  picked={storePoint}
+                  center={storePoint}
+                  zoom={16}
+                  onPick={point => setStorefront(form => ({
+                    ...form,
+                    latitude: point.lat.toFixed(6),
+                    longitude: point.lon.toFixed(6),
+                  }))}
+                />
+                <p className="mt-2 text-xs text-gray-400">{t('settings.mapPickHint')}</p>
+              </div>
+            )}
+
+            {/* как магазин отдаёт заказ покупателю */}
+            <div className="border-t border-gray-100 pt-4">
+              <p className="mb-3 text-sm font-medium text-gray-700">{t('settings.fulfillment')}</p>
+
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={storefront.deliveryEnabled}
+                  onChange={event => setStorefront(form => ({ ...form, deliveryEnabled: event.target.checked }))}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-sm text-gray-800">{t('settings.deliveryEnabled')}</span>
+              </label>
+
+              <label className="mt-3 flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={storefront.pickupEnabled}
+                  onChange={event => setStorefront(form => ({ ...form, pickupEnabled: event.target.checked }))}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <span className="text-sm text-gray-800">{t('settings.pickupEnabled')}</span>
+              </label>
+
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                <Input
+                  label={t('settings.deliveryFee')}
+                  inputMode="numeric"
+                  value={storefront.deliveryFee}
+                  onChange={event => setStorefront(form => ({ ...form, deliveryFee: event.target.value }))}
+                  placeholder="10000"
+                />
+                <Input
+                  label={t('settings.freeDeliveryFrom')}
+                  inputMode="numeric"
+                  value={storefront.freeDeliveryFrom}
+                  onChange={event => setStorefront(form => ({ ...form, freeDeliveryFrom: event.target.value }))}
+                  placeholder="100000"
+                />
+                <Input
+                  label={t('settings.deliveryRadiusKm')}
+                  inputMode="decimal"
+                  value={storefront.deliveryRadiusKm}
+                  onChange={event => setStorefront(form => ({ ...form, deliveryRadiusKm: event.target.value }))}
+                  placeholder="5"
+                />
+                <Input
+                  label={t('settings.deliveryMinutes')}
+                  inputMode="numeric"
+                  value={storefront.deliveryMinutes}
+                  onChange={event => setStorefront(form => ({ ...form, deliveryMinutes: event.target.value }))}
+                  placeholder="40"
+                />
+              </div>
             </div>
 
             <Button onClick={saveStorefront} disabled={storefrontSaving}>

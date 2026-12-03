@@ -42,6 +42,15 @@ public class ProductController {
     return productService.getCatalogPage(accountId, storeId, query, mode, page, size);
   }
 
+  /** Подсказка названия по штрихкоду: только название и сколько магазинов его так зовут. */
+  @GetMapping("/barcode-hint")
+  public BarcodeHintResponse barcodeHint(
+      @PathVariable UUID accountId,
+      @PathVariable UUID storeId,
+      @RequestParam String barcode) {
+    return productService.barcodeHint(accountId, storeId, barcode);
+  }
+
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
   public ProductResponse create(

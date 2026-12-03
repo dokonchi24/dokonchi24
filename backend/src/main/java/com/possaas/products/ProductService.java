@@ -60,6 +60,32 @@ public class ProductService {
         .toList();
   }
 
+  /**
+   * Подсказка названия по штрихкоду из общей базы всех магазинов.
+   *
+   * <p>Нужна, чтобы продавец не вбивал название руками: код отсканирован, название
+   * уже известно соседям. Отдаём только название и сколько магазинов его так зовут —
+   * цены, закупки и остатки чужих магазинов наружу не уходят.
+   */
+  @Transactional(readOnly = true)
+  public BarcodeHintResponse barcodeHint(UUID accountId, UUID storeId, String barcode) {
+    ensureStore(accountId, storeId);
+    String code = normalizeBarcode(barcode);
+    if (code == null) {
+      return BarcodeHintResponse.empty();
+    }
+    // у себя такой товар уже есть — подсказывать нечего, его найдёт обычный поиск
+    if (productRepository.existsByAccountIdAndStoreIdAndBarcode(accountId, storeId, code)) {
+      return BarcodeHintResponse.empty();
+    }
+    List<String> names = productRepository.findBarcodeNamesElsewhere(code, storeId);
+    if (names.isEmpty()) {
+      return BarcodeHintResponse.empty();
+    }
+    return new BarcodeHintResponse(
+        names.get(0), productRepository.countStoresWithBarcode(code, storeId));
+  }
+
   private java.util.Map<UUID, List<String>> crossNumbersFor(List<Product> products) {
     if (products.isEmpty()) {
       return java.util.Map.of();

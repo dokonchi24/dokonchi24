@@ -103,6 +103,19 @@ public class AuthService {
     AppUser user = new AppUser();
     user.setName(request.ownerName().trim());
     user.setEmail(email);
+    // телефон представителя магазина из ТЗ; он же становится контактом витрины
+    String phone = com.possaas.buyers.PhoneNumbers.normalize(request.phone());
+    if (com.possaas.buyers.PhoneNumbers.isValid(phone)) {
+      // телефон в users уникален: без этой проверки повторная регистрация
+      // падала бы 500-й от базы вместо понятного ответа
+      if (userRepository.existsByPhone(phone)) {
+        throw new ResponseStatusException(
+            HttpStatus.CONFLICT, "Bu telefon raqami allaqachon ro'yxatdan o'tgan");
+      }
+      user.setPhone(phone);
+      store.setPhone(phone);
+      store = storeRepository.saveAndFlush(store);
+    }
     user.setPasswordHash(passwordEncoder.encode(request.password()));
     user = userRepository.save(user);
 

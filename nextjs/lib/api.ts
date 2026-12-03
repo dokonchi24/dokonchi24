@@ -1,13 +1,19 @@
 import type {
   AuthResponse,
+  BarcodeHint,
+  NavState,
   Store,
   Product,
   InventoryItem,
   CustomerOrder,
   CustomerOrderPage,
   PartsSearchItem,
+  BasketSearch,
+  PopularProduct,
+  Suggestion,
   PublicProductPage,
-  PublicStore,
+  PublicSearchPage,
+  PublicStoreHit,
   PriceTier,
   ReturnReason,
   Sale,
@@ -41,6 +47,15 @@ import type {
   Debt,
   DebtSummary,
   GrowthOpportunityReport,
+  DeliveryOrder,
+  DeliveryOrderPage,
+  DeliveryOrderStatus,
+  PublicDeliveryOrder,
+  BuyerCodeSent,
+  BuyerOrder,
+  BuyerSession,
+  DeliveryQuote,
+  Fulfillment,
 } from './types';
 
 /** Ошибка запроса с кодом ответа — экранам нужен статус, а не только текст. */
@@ -80,7 +95,11 @@ async function request<T>(
   });
 
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) {
+    // Витрина и аккаунт покупателя живут под /api/public: там 401 значит
+    // «покупатель не вошёл», а не «сессия сотрудника протухла» —
+    // выбрасывать человека из кабинета и гнать на /login в этом случае нельзя.
+    const isPublicPath = path.startsWith('/api/public/');
+    if ((res.status === 401 || res.status === 403) && !isPublicPath) {
       if (typeof window !== 'undefined') {
         localStorage.removeItem('pos-session');
         localStorage.removeItem('platform-session');
@@ -106,15 +125,187 @@ async function request<T>(
 export const api = {
   /** Витрина для покупателя: без токена, только опубликованные магазины. */
   publicShops: {
-    stores(): Promise<PublicStore[]> {
-      return request('/api/public/stores');
+    /** Координаты покупателя необязательны: без них список придёт без расстояний. */
+    stores(coords?: { lat: number; lon: number; radiusKm?: number } | null): Promise<PublicStoreHit[]> {
+      if (!coords) return request('/api/public/stores');
+      const params = new URLSearchParams({ lat: String(coords.lat), lon: String(coords.lon) });
+      if (coords.radiusKm != null) params.set('radiusKm', String(coords.radiusKm));
+      return request(`/api/public/stores?${params}`);
     },
-    store(storeId: string): Promise<PublicStore> {
-      return request(`/api/public/stores/${storeId}`);
+    /** Поиск товара по всем магазинам: где он есть в наличии и почём. */
+    search(
+      query: string,
+      coords?: { lat: number; lon: number; radiusKm?: number } | null,
+      page = 0,
+      size = 20
+    ): Promise<PublicSearchPage> {
+      const params = new URLSearchParams({ query, page: String(page), size: String(size) });
+      if (coords) {
+        params.set('lat', String(coords.lat));
+        params.set('lon', String(coords.lon));
+        if (coords.radiusKm != null) params.set('radiusKm', String(coords.radiusKm));
+      }
+      return request(`/api/public/search?${params}`);
+    },
+    store(storeId: string, coords?: { lat: number; lon: number } | null): Promise<PublicStoreHit> {
+      if (!coords) return request(`/api/public/stores/${storeId}`);
+      const params = new URLSearchParams({ lat: String(coords.lat), lon: String(coords.lon) });
+      return request(`/api/public/stores/${storeId}?${params}`);
     },
     products(storeId: string, query = '', page = 0, size = 30): Promise<PublicProductPage> {
       const params = new URLSearchParams({ query, page: String(page), size: String(size) });
       return request(`/api/public/stores/${storeId}/products?${params}`);
+    },
+    /**
+     * Список покупок: где есть всё сразу. Человек идёт не за одним товаром,
+     * поэтому сервер считает полноту списка и сумму по каждому магазину.
+     */
+    basket(
+      items: string[],
+      coords?: { lat: number; lon: number; radiusKm?: number } | null
+    ): Promise<BasketSearch> {
+      return request('/api/public/search/basket', {
+        method: 'POST',
+        body: {
+          items,
+          lat: coords?.lat ?? null,
+          lon: coords?.lon ?? null,
+          radiusKm: coords?.radiusKm ?? null,
+        },
+      });
+    },
+    /** Подсказки на ввод: одинаковые названия из разных магазинов схлопнуты в одну строку. */
+    suggest(
+      query: string,
+      coords?: { lat: number; lon: number; radiusKm?: number } | null,
+      limit = 8
+    ): Promise<Suggestion[]> {
+      const params = new URLSearchParams({ query, limit: String(limit) });
+      if (coords) {
+        params.set('lat', String(coords.lat));
+        params.set('lon', String(coords.lon));
+        if (coords.radiusKm != null) params.set('radiusKm', String(coords.radiusKm));
+      }
+      return request(`/api/public/search/suggest?${params}`);
+    },
+    /** Что покупают поблизости, с ценой «от». */
+    popular(
+      coords?: { lat: number; lon: number; radiusKm?: number } | null,
+      limit = 8
+    ): Promise<PopularProduct[]> {
+      const params = new URLSearchParams({ limit: String(limit) });
+      if (coords) {
+        params.set('lat', String(coords.lat));
+        params.set('lon', String(coords.lon));
+        if (coords.radiusKm != null) params.set('radiusKm', String(coords.radiusKm));
+      }
+      return request(`/api/public/search/popular?${params}`);
+    },
+    /** Заявка на товар, которого нет на полке: магазин увидит её в заказах под клиента. */
+    requestProduct(
+      storeId: string,
+      payload: {
+        buyerName: string;
+        buyerPhone: string;
+        note?: string | null;
+        items: Array<{ name: string; brand?: string | null; partNumber?: string | null; quantity: number }>;
+      }
+    ): Promise<{ requestId: string; storeName: string }> {
+      return request(`/api/public/stores/${storeId}/product-requests`, {
+        method: 'POST', body: payload,
+      });
+    },
+    /** Стоимость доставки до оформления — покупатель видит итог заранее. */
+    quote(
+      storeId: string,
+      fulfillment: Fulfillment,
+      itemsAmount: number,
+      coords?: { lat: number; lon: number } | null
+    ): Promise<DeliveryQuote> {
+      const params = new URLSearchParams({ fulfillment, itemsAmount: String(itemsAmount) });
+      if (coords) {
+        params.set('lat', String(coords.lat));
+        params.set('lon', String(coords.lon));
+      }
+      return request(`/api/public/stores/${storeId}/delivery-orders/quote?${params}`);
+    },
+    /**
+     * Заказ с витрины: цены сервер берёт из каталога сам.
+     * С токеном покупателя заказ попадает в его историю; без токена — обычный заказ.
+     */
+    orderDelivery(
+      storeId: string,
+      payload: {
+        buyerName: string;
+        buyerPhone: string;
+        fulfillment: Fulfillment;
+        address?: string | null;
+        note?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
+        items: Array<{ productId: string; quantity: number }>;
+      },
+      buyerToken?: string | null
+    ): Promise<PublicDeliveryOrder> {
+      return request(`/api/public/stores/${storeId}/delivery-orders`, {
+        method: 'POST', body: payload, token: buyerToken ?? undefined,
+      });
+    },
+    trackDelivery(storeId: string, orderId: string, phone: string): Promise<PublicDeliveryOrder> {
+      const params = new URLSearchParams({ phone });
+      return request(`/api/public/stores/${storeId}/delivery-orders/${orderId}?${params}`);
+    },
+  },
+
+  /** Аккаунт покупателя приложения: вход по телефону, своя история заказов. */
+  buyer: {
+    sendCode(phone: string): Promise<BuyerCodeSent> {
+      return request('/api/public/buyer/send-code', { method: 'POST', body: { phone } });
+    },
+    verifyCode(payload: {
+      phone: string;
+      code: string;
+      firstName?: string | null;
+      lastName?: string | null;
+    }): Promise<BuyerSession> {
+      return request('/api/public/buyer/verify-code', { method: 'POST', body: payload });
+    },
+    updateProfile(token: string, payload: { firstName: string; lastName?: string | null }): Promise<BuyerSession> {
+      return request('/api/public/buyer/me', { method: 'PUT', token, body: payload });
+    },
+    orders(token: string): Promise<BuyerOrder[]> {
+      return request('/api/public/buyer/orders', { token });
+    },
+  },
+
+  /** Сторона магазина: входящие заказы на доставку. */
+  delivery: {
+    list(
+      accountId: string,
+      storeId: string,
+      token: string,
+      status: 'ACTIVE' | 'ALL' | DeliveryOrderStatus = 'ACTIVE',
+      page = 0,
+      size = 20
+    ): Promise<DeliveryOrderPage> {
+      const params = new URLSearchParams({ status, page: String(page), size: String(size) });
+      return request(
+        `/api/accounts/${accountId}/stores/${storeId}/delivery-orders?${params}`,
+        { token }
+      );
+    },
+    updateStatus(
+      accountId: string,
+      storeId: string,
+      token: string,
+      orderId: string,
+      status: DeliveryOrderStatus,
+      cancelReason?: string
+    ): Promise<DeliveryOrder> {
+      return request(
+        `/api/accounts/${accountId}/stores/${storeId}/delivery-orders/${orderId}/status`,
+        { method: 'PATCH', token, body: { status, cancelReason: cancelReason ?? null } }
+      );
     },
   },
 
@@ -172,6 +363,12 @@ export const api = {
         closesAt?: string | null;
         temporarilyClosed: boolean;
         publicVisible: boolean;
+        deliveryEnabled?: boolean;
+        pickupEnabled?: boolean;
+        deliveryFee?: number | null;
+        freeDeliveryFrom?: number | null;
+        deliveryRadiusKm?: number | null;
+        deliveryMinutes?: number | null;
       }
     ): Promise<Store> {
       return request(`/api/accounts/${accountId}/stores/${storeId}/storefront`, {
@@ -196,9 +393,20 @@ export const api = {
     },
   },
 
+  navState: {
+    get(accountId: string, storeId: string, token: string): Promise<NavState> {
+      return request(`/api/accounts/${accountId}/stores/${storeId}/nav-state`, { token });
+    },
+  },
+
   products: {
     list(accountId: string, storeId: string, token: string): Promise<Product[]> {
       return request(`/api/accounts/${accountId}/stores/${storeId}/products`, { token });
+    },
+    /** Как этот штрихкод назвали в других магазинах. Пустое имя — никто не знает. */
+    barcodeHint(accountId: string, storeId: string, token: string, barcode: string): Promise<BarcodeHint> {
+      const params = new URLSearchParams({ barcode });
+      return request(`/api/accounts/${accountId}/stores/${storeId}/products/barcode-hint?${params}`, { token });
     },
     bulkCreate(
       accountId: string,

@@ -32,7 +32,7 @@ const GROCERY: EngineProfile = {
   icon: null,
   accent: '#4f46e5',
   nav: [
-    '/pos', '/products', '/sales', '/customers', '/expenses',
+    '/pos', '/products', '/sales', '/delivery', '/customers', '/expenses',
     '/analytics', '/growth', '/purchase', '/assistant', '/settings', '/billing',
   ],
   terms: {},
@@ -46,7 +46,7 @@ const AUTO_PARTS: EngineProfile = {
   icon: '🔩',
   accent: '#116883',
   nav: [
-    '/pos', '/products', '/sales', '/orders', '/customers', '/expenses',
+    '/pos', '/products', '/sales', '/orders', '/delivery', '/customers', '/expenses',
     '/analytics', '/growth', '/purchase', '/assistant', '/settings', '/billing',
   ],
   terms: {

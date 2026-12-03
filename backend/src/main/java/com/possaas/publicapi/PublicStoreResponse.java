@@ -18,7 +18,9 @@ public record PublicStoreResponse(
     LocalTime opensAt,
     LocalTime closesAt,
     /** null — часы работы не указаны. */
-    Boolean openNow
+    Boolean openNow,
+    /** Минуты до закрытия, если меньше часа; иначе null. */
+    Integer minutesToClose
 ) {
 
   public static PublicStoreResponse from(Store store) {
@@ -32,6 +34,7 @@ public record PublicStoreResponse(
         store.getLongitude(),
         store.getOpensAt(),
         store.getClosesAt(),
-        store.openNow());
+        store.openNow(),
+        store.minutesToClose());
   }
 }
