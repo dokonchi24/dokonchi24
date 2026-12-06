@@ -59,4 +59,17 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrder, UU
       order by o.createdAt desc
       """)
   List<CustomerOrder> findWithItemsByIds(@Param("ids") List<UUID> ids);
+
+  /** Заказы этого клиента, которые ещё в работе — повод №1 для слота на главной. */
+  @Query("""
+      select distinct o
+      from CustomerOrder o
+      left join fetch o.items
+      where o.store.id = :storeId and o.customer.id = :customerId and o.status in :statuses
+      order by o.createdAt desc
+      """)
+  List<CustomerOrder> findActiveForCustomer(
+      @Param("storeId") UUID storeId,
+      @Param("customerId") UUID customerId,
+      @Param("statuses") java.util.Collection<CustomerOrderStatus> statuses);
 }

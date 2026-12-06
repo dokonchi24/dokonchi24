@@ -1,8 +1,7 @@
 package com.possaas.requests;
 
-import com.possaas.buyers.PhoneNumbers;
 import com.possaas.customers.Customer;
-import com.possaas.customers.CustomerRepository;
+import com.possaas.customers.CustomerDirectory;
 import com.possaas.orders.CustomerOrder;
 import com.possaas.orders.CustomerOrderItem;
 import com.possaas.orders.CustomerOrderRepository;
@@ -21,15 +20,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class PublicProductRequestService {
 
   private final PublicCatalogService publicCatalogService;
-  private final CustomerRepository customerRepository;
+  private final CustomerDirectory customerDirectory;
   private final CustomerOrderRepository customerOrderRepository;
 
   public PublicProductRequestService(
       PublicCatalogService publicCatalogService,
-      CustomerRepository customerRepository,
+      CustomerDirectory customerDirectory,
       CustomerOrderRepository customerOrderRepository) {
     this.publicCatalogService = publicCatalogService;
-    this.customerRepository = customerRepository;
+    this.customerDirectory = customerDirectory;
     this.customerOrderRepository = customerOrderRepository;
   }
 
@@ -37,23 +36,9 @@ public class PublicProductRequestService {
   public ProductRequestPayload.Created create(
       java.util.UUID storeId, ProductRequestPayload.Create request) {
     Store store = publicCatalogService.requireVisibleStore(storeId);
-    String phone = PhoneNumbers.normalize(request.buyerPhone());
-    if (!PhoneNumbers.isValid(phone)) {
-      throw com.possaas.publicapi.PublicErrors.of(
-          org.springframework.http.HttpStatus.BAD_REQUEST,
-          com.possaas.publicapi.PublicErrors.PHONE_INVALID);
-    }
-
-    Customer customer = customerRepository
-        .findByAccountIdAndPhone(store.getAccount().getId(), phone)
-        .orElseGet(() -> {
-          Customer created = new Customer();
-          created.setAccount(store.getAccount());
-          created.setFullName(request.buyerName().trim());
-          created.setPhone(phone);
-          created.setSmsConsent(false);
-          return customerRepository.save(created);
-        });
+    // та же запись клиента, что заводит касса по коду покупателя
+    Customer customer = customerDirectory.findOrCreate(
+        store.getAccount(), request.buyerPhone(), request.buyerName());
 
     CustomerOrder order = new CustomerOrder();
     order.setAccount(store.getAccount());

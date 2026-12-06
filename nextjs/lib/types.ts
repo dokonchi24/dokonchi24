@@ -374,7 +374,84 @@ export interface BuyerSession {
   firstName: string;
   lastName: string | null;
   phone: string;
+  /** Код для сканера на кассе; у сессий, сохранённых до его появления, его нет. */
+  code?: string | null;
   token: string;
+}
+
+/**
+ * Профиль покупателя: тот же состав, что в сессии, но без токена — GET /me
+ * токен заново не выдаёт, его держит уже сохранённая сессия.
+ */
+export type BuyerProfile = Omit<BuyerSession, 'token'> & { token: string | null };
+
+/**
+ * Слот на главном экране витрины: одна карточка про этого человека прямо сейчас.
+ * Что показать, решает сервер — витрина только рисует присланное.
+ */
+export type SlotCardType =
+  | 'ACTIVE_ORDER'
+  | 'DEBT_URGENT'
+  | 'DEBT'
+  | 'STORE_ANNOUNCEMENT'
+  | 'PERSONAL_PRODUCT'
+  | 'INVITE';
+
+export interface SlotCard {
+  type: SlotCardType;
+  title: string;
+  text: string;
+  amount: number | null;
+  dueDate: string | null;
+  actionLabel: string | null;
+  href: string | null;
+  /** Запись показа: по ней отмечается нажатие. null — показ не считался. */
+  eventId: string | null;
+}
+
+/** Чек покупателя: его покупка на кассе, пришедшая в приложение. */
+export interface BuyerReceipt {
+  saleId: string;
+  storeId: string;
+  storeName: string;
+  createdAt: string;
+  total: number;
+  itemCount: number;
+  paymentMethod: PaymentMethod | null;
+  onCredit: boolean;
+  status: SaleStatus;
+}
+
+export interface BuyerReceiptItem {
+  name: string;
+  barcode: string | null;
+  quantity: number;
+  price: number;
+  lineTotal: number;
+  returnedQuantity: number;
+}
+
+export interface BuyerReceiptDetail {
+  saleId: string;
+  storeId: string;
+  storeName: string;
+  createdAt: string;
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  paidAmount: number;
+  paymentMethod: PaymentMethod | null;
+  onCredit: boolean;
+  status: SaleStatus;
+  items: BuyerReceiptItem[];
+}
+
+/** Покупатель, привязанный к продаже на кассе сканированием его кода. */
+export interface PosBuyer {
+  customer: Customer;
+  buyerCode: string;
+  debtOutstanding: number;
+  slot: SlotCard;
 }
 
 export interface BuyerCodeSent {
@@ -562,6 +639,8 @@ export interface Sale {
   paymentMethod: PaymentMethod;
   paidAmount: number;
   cashierUserId: string | null;
+  /** Покупатель чека; null у обычной продажи без привязки. */
+  customerId?: string | null;
   items: SaleItem[];
   createdAt: string;
 }

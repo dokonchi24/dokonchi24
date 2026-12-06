@@ -1,10 +1,12 @@
 'use client';
 
 import { useLang } from '@/components/providers/LangProvider';
-import { money } from '@/lib/utils';
+import { maskPhone, money } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { CartPanel } from '@/components/pos/CartPanel';
+import { BuyerLinkDialog } from '@/components/pos/BuyerLinkDialog';
 import { paymentOptions, posCopy } from '@/components/pos/posCopy';
+import { groupBuyerCode } from '@/lib/buyer-code';
 import type { PosCart } from '@/hooks/usePosCart';
 import type { PosCheckout } from '@/hooks/usePosCheckout';
 
@@ -14,6 +16,7 @@ export function ReceiptPanel({ cart: posCart, checkout }: { cart: PosCart; check
   const copy = posCopy[lang];
   const { cart, subtotal, total, discount, setDiscount, discountDraft, setDiscountDraft, clear } = posCart;
   const { paymentMethod, setPaymentMethod, completing, completeSale, openDebtSale, openReturnModal } = checkout;
+  const { buyer, setBuyerDialog, unlinkBuyer } = checkout;
   const PAYMENTS = paymentOptions(t);
 
   return (
@@ -25,6 +28,58 @@ export function ReceiptPanel({ cart: posCart, checkout }: { cart: PosCart; check
         <span className="font-mono text-[11px] text-gray-400">{cart.length} {t('common.product').toLowerCase()}</span>
       </div>
 
+
+      {/* Покупатель чека. Кассир сканирует его код обычным сканером — телефон
+          руками не набирают. После привязки здесь же видно его долг и ту самую
+          строку слота, которую человек видит у себя в приложении. */}
+      <div className="flex-shrink-0 border-b border-dashed border-gray-300 bg-white px-5 py-3">
+        {buyer ? (
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-indigo-500">
+                  {t('pos.buyerLinked')}
+                </div>
+                <div className="mt-1 truncate text-sm font-semibold text-gray-900">
+                  {buyer.customer.fullName}
+                </div>
+                <div className="font-mono text-xs tabular-nums text-gray-500">
+                  {maskPhone(buyer.customer.phone)} · {groupBuyerCode(buyer.buyerCode)}
+                </div>
+              </div>
+              {buyer.debtOutstanding > 0 && (
+                <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-amber-800">
+                  {t('pos.debtShort')} {money(buyer.debtOutstanding)}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-2 text-xs text-gray-600">
+              {buyer.slot.title}{buyer.slot.text ? ` · ${buyer.slot.text}` : ''}
+            </div>
+
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] leading-4 text-gray-500">{t('pos.buyerReceiptNote')}</span>
+              <button
+                type="button"
+                onClick={unlinkBuyer}
+                className="shrink-0 text-xs font-medium text-gray-500 underline"
+              >
+                {t('pos.buyerUnlink')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setBuyerDialog(true)}
+            className="w-full rounded-xl border border-dashed border-gray-300 px-3 py-2.5 text-left hover:border-indigo-300"
+          >
+            <div className="text-sm font-semibold text-gray-700">{t('pos.buyerScan')}</div>
+            <div className="mt-1 text-[11px] leading-4 text-gray-500">{t('pos.buyerScanHint')}</div>
+          </button>
+        )}
+      </div>
 
       <CartPanel cart={posCart} />
 
@@ -103,6 +158,8 @@ export function ReceiptPanel({ cart: posCart, checkout }: { cart: PosCart; check
           </Button>
         </div>
       </div>
+
+      <BuyerLinkDialog checkout={checkout} />
     </div>
   );
 }

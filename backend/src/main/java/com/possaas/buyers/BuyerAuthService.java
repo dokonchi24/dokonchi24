@@ -26,16 +26,19 @@ public class BuyerAuthService {
   private final OtpCodeRepository otpCodeRepository;
   private final SmsService smsService;
   private final BuyerTokenService buyerTokenService;
+  private final BuyerCodeService buyerCodeService;
 
   public BuyerAuthService(
       AppBuyerRepository buyerRepository,
       OtpCodeRepository otpCodeRepository,
       SmsService smsService,
-      BuyerTokenService buyerTokenService) {
+      BuyerTokenService buyerTokenService,
+      BuyerCodeService buyerCodeService) {
     this.buyerRepository = buyerRepository;
     this.otpCodeRepository = otpCodeRepository;
     this.smsService = smsService;
     this.buyerTokenService = buyerTokenService;
+    this.buyerCodeService = buyerCodeService;
   }
 
   @Transactional
@@ -84,7 +87,17 @@ public class BuyerAuthService {
       buyer.setLastName(trimToNull(request.lastName()));
     }
 
+    // код для сканера выдаём сразу: он должен быть в сессии с первого входа
+    buyerCodeService.ensureCode(buyer);
     return BuyerSessionResponse.of(buyer, buyerTokenService.issue(buyer));
+  }
+
+  /** Профиль вместе с кодом: у покупателей, вошедших до появления кода, его ещё нет. */
+  @Transactional
+  public BuyerSessionResponse profile(String bearerToken) {
+    AppBuyer buyer = requireBuyer(bearerToken);
+    buyerCodeService.ensureCode(buyer);
+    return BuyerSessionResponse.of(buyer, null);
   }
 
   @Transactional(readOnly = true)
@@ -106,6 +119,7 @@ public class BuyerAuthService {
     AppBuyer buyer = requireBuyer(bearerToken);
     buyer.setFirstName(request.firstName().trim());
     buyer.setLastName(trimToNull(request.lastName()));
+    buyerCodeService.ensureCode(buyer);
     return BuyerSessionResponse.of(buyer, buyerTokenService.issue(buyer));
   }
 

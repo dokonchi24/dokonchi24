@@ -97,6 +97,15 @@ export function useBuyerLocation() {
   return { coords, source, status, requestDevice, setManual, clear };
 }
 
+/**
+ * Пешком: шагом 5 км/ч, с округлением вверх. Дальше получаса пешком не идут,
+ * поэтому такие расстояния минутами не описываем — там нужна доставка.
+ */
+export function walkingMinutes(km: number | null | undefined): number | null {
+  if (km == null || km > 2.5) return null;
+  return Math.max(1, Math.ceil((km / 5) * 60));
+}
+
 /** Расстояние человеку: до километра — в метрах, дальше — с одним знаком. */
 export function formatDistance(km: number | null | undefined): string | null {
   if (km == null) return null;

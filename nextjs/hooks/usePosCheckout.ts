@@ -5,7 +5,10 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { useLang } from '@/components/providers/LangProvider';
 import { useNotice } from '@/components/layout/Notice';
 import { api } from '@/lib/api';
-import type { CartItem, Customer, MetricSummary, PaymentMethod, PriceTier, Sale } from '@/lib/types';
+import type {
+  CartItem, Customer, MetricSummary, PaymentMethod, PosBuyer, PriceTier, Sale,
+} from '@/lib/types';
+import { describeError } from '@/lib/shop-errors';
 import { posCopy } from '@/components/pos/posCopy';
 
 interface UsePosCheckoutOptions {
@@ -46,6 +49,10 @@ export function usePosCheckout({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('CASH');
   const [completing, setCompleting] = useState(false);
 
+  const [buyer, setBuyer] = useState<PosBuyer | null>(null);
+  const [buyerDialog, setBuyerDialog] = useState(false);
+  const [linkingBuyer, setLinkingBuyer] = useState(false);
+
   const [debtModal, setDebtModal] = useState(false);
   const [debtCustomers, setDebtCustomers] = useState<Customer[]>([]);
   const [customerQuery, setCustomerQuery] = useState('');
@@ -64,6 +71,30 @@ export function usePosCheckout({
   function selectCustomer(customer: Customer | null) {
     setSelectedCustomerState(customer);
     onCustomerSelected?.(customer);
+  }
+
+  /**
+   * Покупатель по отсканированному коду. Кассир не набирает телефон руками:
+   * сервер находит или заводит клиента сам и возвращает долг и строку слота.
+   * Возвращает true, когда покупатель найден — по этому Enter в поиске понимает,
+   * что отсканировали код покупателя, а не штрихкод товара.
+   */
+  async function linkBuyerByCode(code: string): Promise<boolean> {
+    if (!session?.accountId || !session.storeId) return false;
+    setLinkingBuyer(true);
+    try {
+      const linked = await api.customers.byBuyerCode(
+        session.accountId, session.storeId, session.token, code, lang);
+      setBuyer(linked);
+      setBuyerDialog(false);
+      show(`${linked.customer.fullName} — ${linked.slot.title}`, 'success');
+      return true;
+    } catch (err) {
+      show(describeError(err, t, 'pos.buyerNotFound'), 'error');
+      return false;
+    } finally {
+      setLinkingBuyer(false);
+    }
   }
 
   const loadTodayStats = useCallback(async () => {
@@ -85,10 +116,14 @@ export function usePosCheckout({
         paymentMethod,
         discountTotal: discount,
         items: cart.map(c => ({ productId: c.productId, quantity: c.quantity })),
+        // привязка покупателя продажу долговой не делает — долг это срок и неполная оплата
+        ...(buyer ? { customerId: buyer.customer.id } : {}),
         ...(priceTier ? { priceTier } : {}),
       });
       show(t('pos.saleComplete'), 'success');
       clearCart();
+      // следующий у прилавка — другой человек, код он покажет сам
+      setBuyer(null);
       await refreshStock();
       await loadTodayStats();
       focusSearch();
@@ -106,7 +141,8 @@ export function usePosCheckout({
     date.setDate(date.getDate() + 7);
     setDueDate(`${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`);
     setPaidNow('0');
-    setSelectedCustomerState(null);
+    // уже отсканированного покупателя не заставляем искать в списке заново
+    if (buyer) selectCustomer(buyer.customer); else setSelectedCustomerState(null);
     setCustomerQuery('');
     setDebtModal(true);
     try {
@@ -158,6 +194,7 @@ export function usePosCheckout({
       show(t('pos.saleComplete'), 'success');
       setDebtModal(false);
       clearCart();
+      setBuyer(null);
       await refreshStock();
       await loadTodayStats();
       focusSearch();
@@ -202,6 +239,13 @@ export function usePosCheckout({
     todayStats,
     loadTodayStats,
     completeSale,
+
+    buyer,
+    buyerDialog,
+    setBuyerDialog,
+    linkingBuyer,
+    linkBuyerByCode,
+    unlinkBuyer: () => setBuyer(null),
 
     debtModal,
     setDebtModal,

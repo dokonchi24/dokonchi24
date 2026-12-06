@@ -18,6 +18,7 @@ import { CreateOrderModal, type OrderPrefill } from '@/components/orders/CreateO
 import { RackLocationMap } from '@/components/storage/RackLocationMap';
 import { RackCellPicker } from '@/components/storage/RackCellPicker';
 import { Modal } from '@/components/ui/Modal';
+import { looksLikeBuyerCode } from '@/lib/buyer-code';
 
 /** Строка выдачи: позиция склада плюс номер, по которому она совпала. */
 type PartRow = InventoryItem & { matchedNumber: string | null };
@@ -170,6 +171,10 @@ export function AutoPartsPos() {
       const match = found.find(item => item.barcode === code) ?? found[0];
       if (match) {
         pickItem(match);
+      } else if (looksLikeBuyerCode(code)) {
+        // не деталь, а код покупателя: сканер один, поле ввода одно
+        resetSearch();
+        await checkout.linkBuyerByCode(code);
       } else {
         show(`${t('pos.notFound')}: ${code}`, 'error');
         setResults([]);

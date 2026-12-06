@@ -26,6 +26,8 @@ public final class PublicErrors {
   public static final String STORE_NOT_FOUND = "error.store_not_found";
   public static final String PRODUCT_NOT_FOUND = "error.product_not_found";
   public static final String ORDER_NOT_FOUND = "error.order_not_found";
+  public static final String RECEIPT_NOT_FOUND = "error.receipt_not_found";
+  public static final String BUYER_CODE_UNKNOWN = "error.buyer_code_unknown";
 
   private PublicErrors() {
   }

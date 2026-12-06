@@ -17,6 +17,12 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
   /** Заявка с витрины приходит от того же человека: заводим его один раз. */
   Optional<Customer> findByAccountIdAndPhone(UUID accountId, String phone);
 
+  /**
+   * Все записи этого человека во всех аккаунтах. Покупатель приложения один,
+   * а клиентов с его телефоном столько, в скольких магазинах он покупал.
+   */
+  List<Customer> findByPhone(String phone);
+
   @Query("""
       select c from Customer c
       where c.account.id = :accountId

@@ -33,6 +33,19 @@ public interface DebtRepository extends JpaRepository<Debt, UUID> {
       @Param("customerId") UUID customerId,
       @Param("status") DebtStatus status);
 
+  /** Непогашенные долги клиента в этом магазине, ближний срок первым — для слота. */
+  @Query("""
+      select d from Debt d
+      where d.store.id = :storeId
+        and d.customer.id = :customerId
+        and d.status = com.possaas.debts.DebtStatus.ACTIVE
+        and d.principalAmount > d.paidAmount
+      order by d.dueDate asc
+      """)
+  List<Debt> findOpenForCustomer(
+      @Param("storeId") UUID storeId,
+      @Param("customerId") UUID customerId);
+
   @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query("""
       select d from Debt d

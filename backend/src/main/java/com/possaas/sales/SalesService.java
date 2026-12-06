@@ -174,11 +174,19 @@ public class SalesService {
     sale.setCostTotal(money(costTotal));
     sale.setProfit(profit);
 
-    boolean debtSale = request.customerId() != null || request.dueDate() != null || request.paidAmount() != null;
-    Customer debtCustomer = null;
+    // Покупатель чека. Касса привязывает его сканированием кода покупателя, и сама
+    // привязка продажу долговой не делает: долг — это срок и неполная оплата.
+    Customer customer = request.customerId() == null
+        ? null
+        : customerRepository.findByIdAndAccountId(request.customerId(), accountId)
+            .filter(Customer::isActive)
+            .orElseThrow(() -> notFound("Customer not found"));
+    sale.setCustomer(customer);
+
+    boolean debtSale = request.dueDate() != null || request.paidAmount() != null;
     BigDecimal paidAmount;
     if (debtSale) {
-      if (request.customerId() == null || request.dueDate() == null) {
+      if (customer == null || request.dueDate() == null) {
         throw conflict("Customer and due date are required for a debt sale");
       }
       LocalDate today = LocalDate.now(ZoneId.of(store.getTimezone()));
@@ -189,10 +197,7 @@ public class SalesService {
       if (paidAmount.compareTo(total) >= 0) {
         throw conflict("Debt sale must have an outstanding amount");
       }
-      debtCustomer = customerRepository.findByIdAndAccountId(request.customerId(), accountId)
-          .filter(Customer::isActive)
-          .orElseThrow(() -> notFound("Customer not found"));
-      debtService.ensureWithinCreditLimit(accountId, debtCustomer, total.subtract(paidAmount));
+      debtService.ensureWithinCreditLimit(accountId, customer, total.subtract(paidAmount));
       sale.setPaymentMethod(paidAmount.signum() == 0 ? PaymentMethod.CREDIT : request.paymentMethod());
     } else {
       validateImmediatePaymentMethod(request.paymentMethod());
@@ -208,7 +213,7 @@ public class SalesService {
       debtService.createForSale(
           store,
           saved,
-          debtCustomer,
+          customer,
           total,
           paidAmount,
           request.dueDate(),

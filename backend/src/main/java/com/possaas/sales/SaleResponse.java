@@ -10,6 +10,8 @@ public record SaleResponse(
     UUID accountId,
     UUID storeId,
     UUID cashierUserId,
+    /** Покупатель чека; null у обычной продажи без привязки. */
+    UUID customerId,
     SaleStatus status,
     PaymentMethod paymentMethod,
     BigDecimal paidAmount,
@@ -30,6 +32,8 @@ public record SaleResponse(
         sale.getAccount().getId(),
         sale.getStore().getId(),
         sale.getCashierUserId(),
+        // getId у ленивой ссылки не поднимает клиента из базы — списку продаж это важно
+        sale.getCustomer() == null ? null : sale.getCustomer().getId(),
         sale.getStatus(),
         sale.getPaymentMethod(),
         sale.getPaidAmount(),

@@ -15,6 +15,7 @@ import { ReceiptPanel } from '@/components/pos/ReceiptPanel';
 import { ReturnModal } from '@/components/pos/ReturnModal';
 import { WeightModal } from '@/components/pos/WeightModal';
 import { posCopy } from '@/components/pos/posCopy';
+import { looksLikeBuyerCode } from '@/lib/buyer-code';
 
 /** Касса продуктового магазина — сценарий движка GROCERY, перенесённый из PosPage. */
 export function GroceryPos() {
@@ -123,6 +124,11 @@ export function GroceryPos() {
         setQuery('');
         setSearchResults([]);
         pickItem(match);
+      } else if (looksLikeBuyerCode(code)) {
+        // не товар, а код покупателя: сканер один, поле ввода одно
+        setQuery('');
+        setSearchResults([]);
+        await checkout.linkBuyerByCode(code);
       } else {
         show(`${t('pos.notFound')}: ${code}`, 'error');
         setQuery('');

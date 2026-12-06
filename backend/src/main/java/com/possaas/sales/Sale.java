@@ -1,6 +1,7 @@
 package com.possaas.sales;
 
 import com.possaas.accounts.Account;
+import com.possaas.customers.Customer;
 import com.possaas.stores.Store;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -39,6 +40,14 @@ public class Sale {
 
   @Column(name = "cashier_user_id")
   private UUID cashierUserId;
+
+  /**
+   * Покупатель чека. Нуллабельный: продажа у прилавка идёт без покупателя,
+   * он появляется, когда кассир отсканировал его код или оформил долг.
+   */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "customer_id")
+  private Customer customer;
 
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 32)
@@ -109,6 +118,14 @@ public class Sale {
 
   public void setCashierUserId(UUID cashierUserId) {
     this.cashierUserId = cashierUserId;
+  }
+
+  public Customer getCustomer() {
+    return customer;
+  }
+
+  public void setCustomer(Customer customer) {
+    this.customer = customer;
   }
 
   public SaleStatus getStatus() {

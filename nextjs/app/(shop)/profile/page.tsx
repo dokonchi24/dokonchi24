@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLang } from '@/components/providers/LangProvider';
-import { clearBuyerSession, getBuyerSession } from '@/lib/auth';
+import { api } from '@/lib/api';
+import { clearBuyerSession, getBuyerSession, saveBuyerSession } from '@/lib/auth';
 import type { BuyerSession } from '@/lib/types';
 import { LanguageSwitcher } from '@/components/ui/LanguageSwitcher';
 import { BuyerAuthDialog } from '@/components/shop/BuyerAuthDialog';
+import { BuyerCodeCard } from '@/components/shop/BuyerCodeCard';
 
 /** Профиль покупателя. Вход для владельцев магазинов живёт здесь, а не в шапке витрины. */
 export default function ProfilePage() {
@@ -18,6 +20,26 @@ export default function ProfilePage() {
     const timer = window.setTimeout(() => setBuyer(getBuyerSession()), 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // У сессий, сохранённых до появления кода, его нет: сервер выдаёт код при
+  // первом обращении к профилю, и дальше он живёт в сессии.
+  useEffect(() => {
+    if (!buyer || buyer.code) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void api.buyer.me(buyer.token)
+        .then(profile => {
+          if (!alive || !profile.code) return;
+          const session = { ...buyer, code: profile.code };
+          saveBuyerSession(session);
+          setBuyer(session);
+        })
+        .catch(() => {
+          // профиль не доехал — код покажем в следующий раз
+        });
+    }, 0);
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [buyer]);
 
   return (
     <div className="mx-auto max-w-2xl px-4">
@@ -46,6 +68,12 @@ export default function ProfilePage() {
           >
             {t('buyer.signIn')}
           </button>
+        </div>
+      )}
+
+      {buyer?.code && (
+        <div className="mt-4">
+          <BuyerCodeCard code={buyer.code} />
         </div>
       )}
 

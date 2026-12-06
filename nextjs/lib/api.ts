@@ -53,7 +53,12 @@ import type {
   PublicDeliveryOrder,
   BuyerCodeSent,
   BuyerOrder,
+  BuyerProfile,
+  BuyerReceipt,
+  BuyerReceiptDetail,
   BuyerSession,
+  PosBuyer,
+  SlotCard,
   DeliveryQuote,
   Fulfillment,
 } from './types';
@@ -255,6 +260,20 @@ export const api = {
       const params = new URLSearchParams({ phone });
       return request(`/api/public/stores/${storeId}/delivery-orders/${orderId}?${params}`);
     },
+    /**
+     * Слот главного экрана: сервер сам решает, какую одну карточку показать.
+     * Язык передаём параметром — правила и их формулировки живут на сервере,
+     * чтобы их правка не требовала новой сборки витрины.
+     */
+    slot(storeId: string, buyerToken: string, lang: string): Promise<SlotCard> {
+      return request(`/api/public/stores/${storeId}/slot?lang=${lang}`, { token: buyerToken });
+    },
+    /** Нажатие по карточке: только по этому и видно, что возвращает людей. */
+    slotClick(storeId: string, buyerToken: string, eventId: string): Promise<void> {
+      return request(`/api/public/stores/${storeId}/slot/${eventId}/click`, {
+        method: 'POST', token: buyerToken,
+      });
+    },
   },
 
   /** Аккаунт покупателя приложения: вход по телефону, своя история заказов. */
@@ -270,11 +289,22 @@ export const api = {
     }): Promise<BuyerSession> {
       return request('/api/public/buyer/verify-code', { method: 'POST', body: payload });
     },
+    /** Профиль с кодом для сканера: в сессиях, сохранённых до его появления, кода нет. */
+    me(token: string): Promise<BuyerProfile> {
+      return request('/api/public/buyer/me', { token });
+    },
     updateProfile(token: string, payload: { firstName: string; lastName?: string | null }): Promise<BuyerSession> {
       return request('/api/public/buyer/me', { method: 'PUT', token, body: payload });
     },
     orders(token: string): Promise<BuyerOrder[]> {
       return request('/api/public/buyer/orders', { token });
+    },
+    /** Чеки покупателя: только его собственные и только по его токену. */
+    receipts(token: string, limit = 50): Promise<BuyerReceipt[]> {
+      return request(`/api/public/buyer/receipts?limit=${limit}`, { token });
+    },
+    receipt(token: string, saleId: string): Promise<BuyerReceiptDetail> {
+      return request(`/api/public/buyer/receipts/${saleId}`, { token });
     },
   },
 
@@ -745,6 +775,23 @@ export const api = {
       return request(`/api/accounts/${accountId}/stores/${storeId}/customers`, {
         method: 'POST', body: payload, token,
       });
+    },
+    /**
+     * Покупатель по отсканированному коду. Телефон кассир не набирает:
+     * сервер находит или заводит клиента сам и возвращает долг и строку слота.
+     */
+    byBuyerCode(
+      accountId: string,
+      storeId: string,
+      token: string,
+      code: string,
+      lang: string
+    ): Promise<PosBuyer> {
+      const params = new URLSearchParams({ code, lang });
+      return request(
+        `/api/accounts/${accountId}/stores/${storeId}/customers/by-buyer-code?${params}`,
+        { token }
+      );
     },
   },
 

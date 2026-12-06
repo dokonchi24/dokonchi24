@@ -94,6 +94,43 @@ public interface SaleRepository extends JpaRepository<Sale, UUID> {
       """)
   List<Sale> findWithItemsByIds(@Param("ids") List<UUID> ids);
 
+  /**
+   * Чеки покупателя: только настоящие покупки, без возвратных документов
+   * (у них originalSale заполнен). Сначала id, потом позиции одним запросом —
+   * fetch join со страницей Hibernate считал бы в памяти.
+   */
+  @Query("""
+      select s.id from Sale s
+      where s.customer.id in :customerIds and s.originalSale is null
+      order by s.createdAt desc
+      """)
+  List<UUID> findBuyerReceiptIds(
+      @Param("customerIds") java.util.Collection<UUID> customerIds, Pageable pageable);
+
+  @Query("""
+      select distinct s
+      from Sale s
+      join fetch s.store
+      left join fetch s.items
+      where s.id in :ids
+      """)
+  List<Sale> findBuyerReceiptsWithItems(@Param("ids") java.util.Collection<UUID> ids);
+
+  /**
+   * Один чек покупателя. Проверка владения — в самом запросе: чужой чек
+   * не должен находиться даже по угаданному id.
+   */
+  @Query("""
+      select distinct s
+      from Sale s
+      join fetch s.store
+      left join fetch s.items
+      where s.id = :saleId and s.customer.id in :customerIds
+      """)
+  java.util.Optional<Sale> findBuyerReceipt(
+      @Param("saleId") UUID saleId,
+      @Param("customerIds") java.util.Collection<UUID> customerIds);
+
   /** Возвратные документы, отменяющие указанный чек. */
   List<Sale> findByOriginalSaleIdAndStatus(UUID originalSaleId, SaleStatus status);
 

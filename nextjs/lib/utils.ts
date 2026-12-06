@@ -84,3 +84,14 @@ export function isPhoneComplete(raw: string): boolean {
 export function soum(value: number | string): string {
   return `${money(value)} so'm`;
 }
+
+/**
+ * Телефон на кассе: середину скрываем. За спиной покупателя стоит очередь,
+ * и его номер целиком на экране ей не нужен.
+ */
+export function maskPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  const local = digits.startsWith('998') ? digits.slice(3) : digits;
+  if (local.length < 7) return raw;
+  return `+998 ${local.slice(0, 2)} ••• •• ${local.slice(-2)}`;
+}

@@ -8,17 +8,19 @@ import type { TranslationKey } from '@/lib/i18n';
 interface Tab {
   href: string;
   labelKey: TranslationKey;
-  icon: 'home' | 'search' | 'orders' | 'profile';
+  icon: 'home' | 'search' | 'receipts' | 'orders' | 'profile';
 }
 
 const TABS: Tab[] = [
   { href: '/shops', labelKey: 'tab.home', icon: 'home' },
   { href: '/search', labelKey: 'tab.search', icon: 'search' },
+  // «Чеки» — то, за чем человек возвращается в приложение сам
+  { href: '/receipts', labelKey: 'tab.receipts', icon: 'receipts' },
   { href: '/my-orders', labelKey: 'tab.orders', icon: 'orders' },
   { href: '/profile', labelKey: 'tab.profile', icon: 'profile' },
 ];
 
-/** Иконки рисуем сами: тянуть ради четырёх штук целую библиотеку незачем. */
+/** Иконки рисуем сами: тянуть ради пяти штук целую библиотеку незачем. */
 function TabIcon({ icon, active }: { icon: Tab['icon']; active: boolean }) {
   const stroke = active ? 'currentColor' : 'currentColor';
   const common = {
@@ -37,6 +39,9 @@ function TabIcon({ icon, active }: { icon: Tab['icon']; active: boolean }) {
   }
   if (icon === 'search') {
     return <svg {...common}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
+  }
+  if (icon === 'receipts') {
+    return <svg {...common}><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" /><path d="M9 12h6M9 16h4" /></svg>;
   }
   if (icon === 'orders') {
     return <svg {...common}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></svg>;

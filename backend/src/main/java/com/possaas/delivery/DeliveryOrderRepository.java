@@ -45,6 +45,22 @@ public interface DeliveryOrderRepository extends JpaRepository<DeliveryOrder, UU
 
   List<DeliveryOrder> findTop20ByBuyerPhoneOrderByCreatedAtDesc(String buyerPhone);
 
+  /**
+   * Незакрытые заказы этого человека в этом магазине — повод №1 для слота.
+   * Ищем по телефону, а не по покупателю приложения: тот же человек мог
+   * оформить заказ и без входа, и это всё равно его заказ.
+   */
+  @Query("""
+      select distinct o from DeliveryOrder o
+        left join fetch o.items
+      where o.store.id = :storeId and o.buyerPhone = :phone and o.status in :statuses
+      order by o.createdAt desc
+      """)
+  List<DeliveryOrder> findActiveForPhone(
+      @Param("storeId") UUID storeId,
+      @Param("phone") String phone,
+      @Param("statuses") java.util.Collection<DeliveryOrderStatus> statuses);
+
   /** История покупателя: его заказы во всех магазинах, свежие сверху. */
   @Query("""
       select distinct o from DeliveryOrder o

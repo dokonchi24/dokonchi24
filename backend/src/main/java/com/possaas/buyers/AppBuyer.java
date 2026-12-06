@@ -31,6 +31,13 @@ public class AppBuyer {
   @Column(nullable = false, length = 32, unique = true)
   private String phone;
 
+  /**
+   * Код покупателя для сканера на прилавке. Нуллабельный: он выдаётся при первом
+   * обращении к профилю, у записей, созданных до появления кода, его ещё нет.
+   */
+  @Column(length = 16, unique = true)
+  private String code;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
@@ -75,6 +82,14 @@ public class AppBuyer {
 
   public String getPhone() {
     return phone;
+  }
+
+  public String getCode() {
+    return code;
+  }
+
+  public void setCode(String code) {
+    this.code = code;
   }
 
   public Instant getCreatedAt() {
