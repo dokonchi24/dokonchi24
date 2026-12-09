@@ -1,9 +1,0 @@
-{
-  "appId": "uz.dokonchi.app",
-  "appName": "Do'konchi",
-  "webDir": "www",
-  "server": {
-    "url": "https://dokonchi24.uz",
-    "androidScheme": "https"
-  }
-}
